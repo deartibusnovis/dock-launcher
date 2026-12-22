@@ -7,4 +7,4 @@
 # A ogni rilascio: aggiornare __version__ e CHANGELOG.md, poi tag "vX.Y.Z" e
 # Release su GitHub (gh release create vX.Y.Z --notes-file ...).
 
-__version__ = "0.18.2"
+__version__ = "0.18.3"
