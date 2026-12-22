@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "settings": {
+    "position": "bottom",
+    "icon_size": 48,
+    "magnify": 1.8,
+    "autohide": false,
+    "icon_theme": "WhiteSur"
+  },
+  "items": [
+    {"type": "app", "name": "Esplora file", "path": "%WINDIR%\\explorer.exe"},
+    {"type": "separator"},
+    {"type": "plugin", "plugin": "programs", "name": "Programmi installati"},
+    {"type": "plugin", "plugin": "startup", "name": "Avvio automatico"},
+    {"type": "plugin", "plugin": "clipboard", "name": "Clipboard"}
+  ]
+}
