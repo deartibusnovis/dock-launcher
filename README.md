@@ -35,7 +35,7 @@ python3 -m venv .venv
 
 La configurazione sta in `~/.config/dock/dock.json`. I temi di icone si scaricano con `.venv/bin/python themes.py install-papirus` (oppure `install-fluent`, `install-twemoji`).
 
-Per vedere le app aperte serve l'estensione di GNOME Shell inclusa; dopo il comando bisogna uscire dalla sessione e rientrare:
+Per vedere le app aperte e usare le scorciatoie globali serve l'estensione di GNOME Shell inclusa; dopo il comando bisogna uscire dalla sessione e rientrare:
 
 ```bash
 python3 gnome-extension/install.py

@@ -36,7 +36,7 @@ log = logging.getLogger("dock.linuxapi")
 
 HAS_BLUR = False
 CAN_ELEVATE = False
-HAS_HOTKEYS = False
+HAS_HOTKEYS = True
 WM_HOTKEY = -1
 DWMSBT_NONE = 1
 DWMSBT_MAINWINDOW = 2
@@ -317,7 +317,7 @@ def extract_icon_bgra(path: str, index: int, size: int):
     return None
 
 
-# ---- scorciatoie globali: non ancora disponibili ----
+# ---- scorciatoie globali: tramite l'estensione di GNOME (linuxkeys.py) ----
 
 def parse_hotkey(text: str):
     # Stessa sintassi di winapi.parse_hotkey: "Ctrl+Shift+V"
@@ -334,13 +334,45 @@ def parse_hotkey(text: str):
     return (mods, key) if mods and key else None
 
 
+def _gnome_keys(text: str) -> str:
+    # "Ctrl+Shift+V" -> "<Control><Shift>v", la forma usata da GNOME
+    parsed = parse_hotkey(text)
+    if parsed is None:
+        return ""
+    names = {"ctrl": "Control", "control": "Control", "shift": "Shift", "alt": "Alt",
+             "win": "Super", "super": "Super"}
+    mods = {names[m] for m in parsed[0]}
+    key = parsed[1] if len(parsed[1]) == 1 else parsed[1].upper()
+    return "".join(f"<{m}>" for m in ("Control", "Alt", "Shift", "Super") if m in mods) + key
+
+
 def register_hotkey(hwnd, hotkey_id: int, text: str) -> bool:
-    log.info("scorciatoie globali non ancora disponibili su Linux: %s", text)
-    return False
+    # L'esito arriva dopo, dall'estensione di GNOME: lo scrive nel log linuxkeys
+    keys = _gnome_keys(text)
+    if not keys:
+        log.warning("scorciatoia non valida: %s", text)
+        return False
+    import linuxkeys
+    linuxkeys.grab(hotkey_id, keys, text)
+    return True
 
 
 def unregister_hotkey(hwnd, hotkey_id: int):
-    pass
+    import linuxkeys
+    linuxkeys.ungrab(hotkey_id)
+
+
+def set_hotkey_handler(func):
+    import linuxkeys
+    linuxkeys.handler = func
+
+
+def cursor_pos():
+    # QCursor.pos() resta fermo fuori dalle finestre del dock: con una scorciatoia
+    # la posizione la comunica l'estensione di GNOME
+    import linuxkeys
+    from PySide6.QtGui import QCursor
+    return linuxkeys.pressed_pos() or QCursor.pos()
 
 
 # ---- cifratura legata all'utente: senza, le voci segrete non vanno su disco ----

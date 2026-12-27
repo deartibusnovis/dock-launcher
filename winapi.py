@@ -384,6 +384,11 @@ def unregister_hotkey(hwnd, hotkey_id: int):
     user32.UnregisterHotKey(hwnd, hotkey_id)
 
 
+def cursor_pos():
+    from PySide6.QtGui import QCursor
+    return QCursor.pos()
+
+
 # ---- DPAPI: cifratura legata all'account Windows corrente ----
 # Solo lo stesso utente sullo stesso PC puo' decifrare: copiare il file della
 # cronologia su un'altra macchina o leggerlo con un altro account non basta.

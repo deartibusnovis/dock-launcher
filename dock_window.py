@@ -698,8 +698,10 @@ class DockWindow(QWidget):
         self.hotkey_wanted = {}   # plugin -> [(testo, funzione)] anche se disattivate
         self._hk_next = 1
         self.hk_filter = HotkeyFilter(self)
-        if winapi.HAS_HOTKEYS:
+        if WINDOWS:
             QApplication.instance().installNativeEventFilter(self.hk_filter)
+        else:
+            winapi.set_hotkey_handler(self._on_hotkey)
         QApplication.instance().aboutToQuit.connect(self.stop_plugins)
         self.press_node = None
         self.press_pos = None
@@ -886,7 +888,13 @@ class DockWindow(QWidget):
         self._hk_next += 1
         if winapi.register_hotkey(int(self.winId()), hid, text):
             self.hotkeys[hid] = (plugin, callback)
-            log.info("scorciatoia %s registrata per %s", text, plugin.id)
+            if WINDOWS:   # su Linux l'esito arriva dopo (linuxkeys)
+                log.info("scorciatoia %s registrata per %s", text, plugin.id)
+
+    def _on_hotkey(self, hid: int):
+        entry = self.hotkeys.get(hid)
+        if entry is not None:
+            entry[1]()
 
     def unregister_hotkey(self, plugin):
         self.hotkey_wanted.pop(plugin, None)

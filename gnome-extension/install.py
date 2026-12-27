@@ -2,7 +2,7 @@
 # File: gnome-extension/install.py
 #
 # Installa (o toglie) l'estensione di GNOME Shell che dice al dock quali app
-# sono aperte. Solo per l'utente corrente, senza sudo.
+# sono aperte e registra le scorciatoie globali. Solo per l'utente corrente, senza sudo.
 #
 #   python3 gnome-extension/install.py            installa e attiva
 #   python3 gnome-extension/install.py --remove   disattiva e cancella

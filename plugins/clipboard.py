@@ -52,7 +52,7 @@ import os
 import time
 
 from PySide6.QtCore import QBuffer, QFileInfo, QIODevice, QMimeData, QPoint, QRect, QRectF, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QCursor, QGuiApplication, QIcon, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QFileIconProvider, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMenu, QSpinBox, QWidget,
@@ -365,15 +365,20 @@ class ClipboardPlugin(DockPlugin):
 
     def open_at_cursor(self):
         self.prev_hwnd = winapi.foreground_window()
-        pos = QCursor.pos()
+        pos = winapi.cursor_pos()
         self._open(QRect(pos.x(), pos.y(), 1, 1), True)
 
     def _open(self, anchor, up):
         if self.panel is not None:
             self.panel.close()
-        self.panel = ClipboardPanel(self, anchor, up)
-        self.panel.destroyed.connect(lambda *_: setattr(self, "panel", None))
-        self.panel.popup()
+        panel = self.panel = ClipboardPanel(self, anchor, up)
+
+        def gone(*_):
+            # Riaprendo il pannello, il precedente sparisce quando c'e' gia' il nuovo
+            if self.panel is panel:
+                self.panel = None
+        panel.destroyed.connect(gone)
+        panel.popup()
 
     def context_actions(self, menu: QMenu):
         menu.addAction("Apri cronologia", lambda: self.dock.launch(self.node))
