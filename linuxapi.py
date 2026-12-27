@@ -11,7 +11,7 @@
 #   shell_open(...)           app .desktop, eseguibili e comandi; il resto con xdg-open
 #   open_file(path)           apre con l'app predefinita, senza mai eseguire
 #   desktop_entry(path)       campi di un file .desktop
-#   set_input_rect(...)       zona della finestra che riceve il mouse
+#   set_input_rects(...)      zona della finestra che riceve il mouse
 #   autostart_get/set         ~/.config/autostart/dock-launcher.desktop
 #
 # Non disponibili, restituiscono False o None: sfocatura, scorciatoie globali,
@@ -22,6 +22,7 @@ import ctypes
 import ctypes.util
 import locale
 import logging
+import math
 import os
 import shlex
 import shutil
@@ -105,7 +106,7 @@ def _xlib():
     return _x
 
 
-def set_input_rect(w, rect) -> bool:
+def set_input_rects(w, rects) -> bool:
     # Su Windows i pixel trasparenti lasciano passare i clic; su X11 li riceve
     # tutto il rettangolo della finestra, quindi va indicata la zona attiva.
     if os.environ.get("DISPLAY") is None or not w.testAttribute(Qt.WA_WState_Created):
@@ -117,9 +118,12 @@ def set_input_rect(w, rect) -> bool:
     if not x:
         return False
     k = w.devicePixelRatioF()
-    r = _XRectangle(int(rect.x() * k), int(rect.y() * k), int(rect.width() * k) + 1, int(rect.height() * k) + 1)
+    arr = (_XRectangle * max(1, len(rects)))()
+    for i, r in enumerate(rects):
+        x0, y0 = int(r.x() * k), int(r.y() * k)
+        arr[i] = _XRectangle(x0, y0, math.ceil((r.x() + r.width()) * k) - x0, math.ceil((r.y() + r.height()) * k) - y0)
     # ShapeInput = 2, ShapeSet = 0
-    x[1].XShapeCombineRectangles(x[2], int(w.winId()), 2, 0, 0, ctypes.byref(r), 1, 0, 0)
+    x[1].XShapeCombineRectangles(x[2], int(w.winId()), 2, 0, 0, arr, len(rects), 0, 0)
     x[0].XFlush(x[2])
     return True
 

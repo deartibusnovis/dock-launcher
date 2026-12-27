@@ -671,6 +671,10 @@ class DockWindow(QWidget):
         if not WINDOWS:
             winapi.setup_window(self)
         self.input_rect = None    # v0.19.0, Linux: zona della finestra che riceve il mouse
+        self.catcher = None       # v0.19.0, Linux: finestra che raccoglie i clic fuori da menu e pannelli
+        if not WINDOWS:
+            from linuxcatcher import ClickCatcher
+            self.catcher = ClickCatcher(self)
         self.setAcceptDrops(True)
         self.setMouseTracking(True)
         self.setWindowTitle("Dock")
@@ -1115,7 +1119,7 @@ class DockWindow(QWidget):
 
     def _update_input(self, bar):
         r = self.rect() if self._catches_all() else bar.toAlignedRect()
-        if r != self.input_rect and winapi.set_input_rect(self, r):
+        if r != self.input_rect and winapi.set_input_rects(self, [r]):
             self.input_rect = r
 
     def showEvent(self, ev):
@@ -1775,6 +1779,8 @@ class DockWindow(QWidget):
                         self.isVisible())
 
     def _autohide_tick(self):
+        if self.catcher is not None:
+            self.catcher.sync()
         self._leave_tick()
         # Passo 9c: stato attivo/inattivo per il colore dello sfondo
         self.bg.set_active(self.isVisible() and (self._busy() or (self.hide_k < 0.5 and self._near())))
