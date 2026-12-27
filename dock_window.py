@@ -673,8 +673,9 @@ class DockWindow(QWidget):
         self.input_rect = None    # v0.19.0, Linux: zona della finestra che riceve il mouse
         self.catcher = None       # v0.19.0, Linux: finestra che raccoglie i clic fuori da menu e pannelli
         if not WINDOWS:
-            from linuxcatcher import ClickCatcher
+            from linuxcatcher import ClickCatcher, EdgeStrip
             self.catcher = ClickCatcher(self)
+            self.strip = EdgeStrip(self, EDGE_ZONE)
         self.setAcceptDrops(True)
         self.setMouseTracking(True)
         self.setWindowTitle("Dock")
@@ -1741,6 +1742,8 @@ class DockWindow(QWidget):
 
     def _near(self) -> bool:
         # Mouse sulla barra o nella fascia del bordo, all'altezza del dock
+        if not WINDOWS:
+            return self.inside or self.strip.inside   # la posizione del mouse non e' affidabile
         c = QCursor.pos()
         scr = QGuiApplication.screenAt(self.center.toPoint()) or QGuiApplication.primaryScreen()
         full, g = scr.geometry(), scr.availableGeometry()
@@ -1786,7 +1789,10 @@ class DockWindow(QWidget):
         self.bg.set_active(self.isVisible() and (self._busy() or (self.hide_k < 0.5 and self._near())))
         on = bool(self.st.get("autohide", False)) and self.edge in ("top", "bottom") and self.isVisible()
         now = time.monotonic()
-        self._edge_diag(on, now)
+        if WINDOWS:
+            self._edge_diag(on, now)
+        else:
+            self.strip.sync(on, self.hide_k > 0.5)
         if not on or self._busy() or self._near():
             self.ah_last = max(self.ah_last, now)
             self._slide(0.0)

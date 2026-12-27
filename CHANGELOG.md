@@ -8,6 +8,7 @@ MINOR per i passi con funzioni nuove, PATCH per le sole correzioni.
 - Prima versione per Linux, provata su GNOME con Wayland (la barra passa da XWayland): barra, cartelle, stili, impostazioni, Clipboard, temi di icone, avvio di app .desktop, programmi, file e link, avvio automatico all'accesso. La configurazione sta in ~/.config/dock.
 - Le funzioni di sistema si scelgono in sysapi.py: winapi.py e tasks.py su Windows, linuxapi.py e linuxtasks.py su Linux.
 - Linux: un clic fuori da un menu o da un pannello lo chiude, anche sul desktop (linuxcatcher.py). Quel clic non arriva alla finestra sottostante.
+- Linux: con "Nascondi automaticamente" la barra riappare portando il mouse sul bordo, nel tratto dove si trova.
 - Non ancora disponibili su Linux: finestre aperte, scorciatoie globali, sfocatura (Acrylic, Sfocato e Mica), aggiornamenti automatici, plugin Programmi installati e Avvio automatico.
 - Windows: cambia solo un testo, "Segui il tema del sistema" al posto di "Segui il tema di Windows".
 
