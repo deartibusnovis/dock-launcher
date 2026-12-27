@@ -69,7 +69,7 @@ import unicodedata
 import zipfile
 from ctypes import wintypes
 
-from config import APP_DIR, RES_DIR
+from config import APP_DIR, RES_DIR, WINDOWS
 
 log = logging.getLogger("dock.themes")
 
@@ -79,6 +79,8 @@ EXTRACTED_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or APP_DIR, "DockLau
 MANIFEST = os.path.join(BUNDLED_DIR, "themes.json")
 SEARCH_DIRS = (THEMES_DIR, EXTRACTED_DIR, BUNDLED_DIR)
 KINDS = ("apps", "places")
+# Cartella di appoggio per i repository scaricati da install-papirus e install-twemoji
+CLONE_DIR = r"C:\tmp" if WINDOWS else os.path.expanduser("~/.cache/dock-launcher")
 FLUENT = "Fluent3D"
 FLUENT_REPO = "microsoft/fluentui-emoji"
 PAPIRUS = "Papirus"
@@ -320,6 +322,9 @@ def search(text: str, limit: int = 400, theme=None) -> list:
 # ---- browser predefinito (per l'icona degli URL) ----
 
 def default_browser_exe():
+    if not WINDOWS:
+        import linuxapi
+        return linuxapi.default_browser()
     try:
         shlwapi = ctypes.windll.shlwapi
     except AttributeError:
@@ -447,7 +452,7 @@ def _link_target(path: str):
 
 def install_papirus(src: str = None, name: str = PAPIRUS) -> dict:
     src = src or _sparse_clone(PAPIRUS_REPO, ["Papirus/64x64/apps", "Papirus/64x64/places"],
-                               r"C:\tmp\papirus")
+                               os.path.join(CLONE_DIR, "papirus"))
     base = os.path.join(src, "Papirus", "64x64")
     dest = os.path.join(THEMES_DIR, name)
     index, counts = {}, {}
@@ -497,7 +502,7 @@ def _emoji_name(stem: str) -> str:
 
 
 def install_twemoji(src: str = None) -> int:
-    src = src or _sparse_clone(TWEMOJI_REPO, ["assets/svg"], r"C:\tmp\twemoji")
+    src = src or _sparse_clone(TWEMOJI_REPO, ["assets/svg"], os.path.join(CLONE_DIR, "twemoji"))
     sdir = os.path.join(src, "assets", "svg")
     dest = os.path.join(THEMES_DIR, TWEMOJI, "emoji")
     os.makedirs(dest, exist_ok=True)

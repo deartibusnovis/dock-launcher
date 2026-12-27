@@ -1,0 +1,390 @@
+#!/usr/bin/env python
+# File: linuxapi.py
+#
+# v0.19.0: versione Linux di winapi.py, con le stesse funzioni.
+#
+# Provato su GNOME/Wayland con la barra che passa da XWayland (vedi prepare):
+# e' l'unico modo per decidere da soli la posizione di una finestra, perche'
+# GNOME non offre il protocollo layer-shell.
+#
+#   prepare() / after_app()   scelta di XWayland, da chiamare prima e dopo QApplication
+#   shell_open(...)           app .desktop, eseguibili e comandi; il resto con xdg-open
+#   open_file(path)           apre con l'app predefinita, senza mai eseguire
+#   desktop_entry(path)       campi di un file .desktop
+#   set_input_rect(...)       zona della finestra che riceve il mouse
+#   autostart_get/set         ~/.config/autostart/dock-launcher.desktop
+#
+# Non disponibili, restituiscono False o None: sfocatura, scorciatoie globali,
+# incolla automatico, cifratura legata all'utente, icone dentro .exe e .dll.
+
+import configparser
+import ctypes
+import ctypes.util
+import locale
+import logging
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+
+from PySide6.QtCore import QProcess, Qt
+from PySide6.QtGui import QIcon
+
+log = logging.getLogger("dock.linuxapi")
+
+HAS_BLUR = False
+CAN_ELEVATE = False
+HAS_HOTKEYS = False
+WM_HOTKEY = -1
+DWMSBT_NONE = 1
+DWMSBT_MAINWINDOW = 2
+
+APPS_DIR = "/usr/share/applications"
+
+# ---- avvio dell'applicazione Qt ----
+
+_env_platform = None
+
+
+def prepare():
+    global _env_platform
+    _env_platform = os.environ.get("QT_QPA_PLATFORM")
+    if not _env_platform or _env_platform.startswith("wayland"):
+        os.environ["QT_QPA_PLATFORM"] = "xcb"
+
+
+def after_app():
+    # Le app lanciate dal dock non devono ereditare la scelta di XWayland
+    if _env_platform is None:
+        os.environ.pop("QT_QPA_PLATFORM", None)
+    else:
+        os.environ["QT_QPA_PLATFORM"] = _env_platform
+    # Tema di icone non indicato o non installato: Adwaita, quello di GNOME
+    name = QIcon.themeName()
+    if name in ("", "hicolor") or not any(
+            os.path.exists(os.path.join(d, name, "index.theme")) for d in QIcon.themeSearchPaths()):
+        QIcon.setThemeName("Adwaita")
+    QIcon.setFallbackSearchPaths(QIcon.fallbackSearchPaths() + ["/usr/share/pixmaps"])
+
+
+# ---- finestre ----
+
+def setup_window(w):
+    # Finestra di tipo "dock": GNOME la tiene davanti e su ogni area di lavoro
+    w.setAttribute(Qt.WA_X11NetWmWindowTypeDock)
+    w.setAttribute(Qt.WA_ShowWithoutActivating)
+
+
+class _XRectangle(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_short), ("y", ctypes.c_short),
+                ("width", ctypes.c_ushort), ("height", ctypes.c_ushort)]
+
+
+_x = None   # (libX11, libXext, display), oppure False se non disponibili
+
+
+def _xlib():
+    global _x
+    if _x is None:
+        _x = False
+        try:
+            x11 = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
+            xext = ctypes.CDLL(ctypes.util.find_library("Xext") or "libXext.so.6")
+            x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            x11.XOpenDisplay.restype = ctypes.c_void_p
+            x11.XFlush.argtypes = [ctypes.c_void_p]
+            xext.XShapeCombineRectangles.argtypes = [
+                ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                ctypes.POINTER(_XRectangle), ctypes.c_int, ctypes.c_int, ctypes.c_int]
+            dpy = x11.XOpenDisplay(None)
+            if dpy:
+                _x = (x11, xext, dpy)
+        except (OSError, AttributeError) as e:
+            log.warning("libX11/libXext non disponibili: %s", e)
+    return _x
+
+
+def set_input_rect(w, rect) -> bool:
+    # Su Windows i pixel trasparenti lasciano passare i clic; su X11 li riceve
+    # tutto il rettangolo della finestra, quindi va indicata la zona attiva.
+    if os.environ.get("DISPLAY") is None or not w.testAttribute(Qt.WA_WState_Created):
+        return False
+    from PySide6.QtGui import QGuiApplication
+    if QGuiApplication.platformName() != "xcb":
+        return False
+    x = _xlib()
+    if not x:
+        return False
+    k = w.devicePixelRatioF()
+    r = _XRectangle(int(rect.x() * k), int(rect.y() * k), int(rect.width() * k) + 1, int(rect.height() * k) + 1)
+    # ShapeInput = 2, ShapeSet = 0
+    x[1].XShapeCombineRectangles(x[2], int(w.winId()), 2, 0, 0, ctypes.byref(r), 1, 0, 0)
+    x[0].XFlush(x[2])
+    return True
+
+
+def enable_blur(hwnd, tint=0, acrylic=True) -> bool:
+    return False
+
+
+def disable_blur(hwnd) -> bool:
+    return False
+
+
+def set_backdrop(hwnd, kind) -> bool:
+    return False
+
+
+def round_corners(hwnd, on=True) -> bool:
+    return False
+
+
+def set_noactivate(hwnd):
+    pass
+
+
+def set_topmost(hwnd) -> bool:
+    return False
+
+
+def force_foreground(hwnd) -> bool:
+    return False
+
+
+def foreground_window():
+    return None
+
+
+def focus_window(hwnd) -> bool:
+    return False
+
+
+def send_ctrl_v():
+    pass
+
+
+# ---- file .desktop ----
+
+_entries = {}   # percorso -> (mtime, campi)
+
+
+def desktop_entry(path: str) -> dict:
+    # Campi della sezione [Desktop Entry]; vuoto se il file non si legge
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return {}
+    hit = _entries.get(path)
+    if hit and hit[0] == mtime:
+        return hit[1]
+    cp = configparser.RawConfigParser(delimiters=("=",), comment_prefixes=("#",), strict=False)
+    cp.optionxform = str
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            cp.read_file(fh)
+        entry = dict(cp["Desktop Entry"])
+    except (OSError, configparser.Error, KeyError):
+        entry = {}
+    _entries[path] = (mtime, entry)
+    return entry
+
+
+def is_app(path: str) -> bool:
+    # File che ha senso aggiungere come applicazione: .desktop o programma eseguibile.
+    # Il solo permesso di esecuzione non basta: su certi dischi ce l'hanno tutti i file
+    if not os.path.isfile(path):
+        return False
+    if path.lower().endswith(".desktop"):
+        return True
+    if not os.access(path, os.X_OK):
+        return False
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(4)
+    except OSError:
+        return False
+    return head == b"\x7fELF" or head[:2] == b"#!"
+
+
+def app_name(path: str) -> str:
+    # Nome da mostrare, nella lingua del sistema per i .desktop
+    entry = desktop_entry(path) if path.lower().endswith(".desktop") else {}
+    lang = (locale.getlocale()[0] or os.environ.get("LANG", "")).split(".")[0]
+    return (entry.get(f"Name[{lang}]") or entry.get(f"Name[{lang.split('_')[0]}]") or entry.get("Name")
+            or os.path.splitext(os.path.basename(path))[0])
+
+
+def icon_names(path: str) -> list:
+    # Nomi con cui cercare l'icona di un'app nei temi del dock
+    if not path.lower().endswith(".desktop"):
+        return [os.path.basename(path)]
+    entry = desktop_entry(path)
+    out = []
+    icon = entry.get("Icon", "")
+    if icon and not os.path.isabs(icon):
+        out.append(icon)
+    out.append(os.path.splitext(os.path.basename(path))[0])
+    try:
+        cmd = shlex.split(entry.get("Exec", ""))
+    except ValueError:
+        cmd = []
+    if cmd:
+        out.append(os.path.basename(cmd[0]))
+    return out
+
+
+def app_icon(path: str) -> QIcon:
+    # Icona di sistema di un .desktop
+    name = desktop_entry(path).get("Icon", "")
+    if os.path.isabs(name):
+        return QIcon(name)
+    return QIcon.fromTheme(name) if name else QIcon()
+
+
+def default_browser():
+    # Percorso del .desktop del browser predefinito
+    try:
+        name = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True,
+                              text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not name:
+        return None
+    dirs = [os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")]
+    dirs += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    for d in dirs:
+        p = os.path.join(d, "applications", name)
+        if os.path.exists(p):
+            return p
+    return None
+
+
+# ---- apertura di app, file, URL ----
+
+def _start(cmd: list, cwd: str = "") -> bool:
+    ok = QProcess.startDetached(cmd[0], cmd[1:], cwd or os.path.expanduser("~"))
+    ok = bool(ok[0] if isinstance(ok, tuple) else ok)
+    if ok:
+        log.info("aperto %s", shlex.join(cmd))
+    else:
+        log.error("apertura fallita per %s", shlex.join(cmd))
+    return ok
+
+
+def _expand(text: str) -> str:
+    return os.path.expanduser(os.path.expandvars(text)) if text else ""
+
+
+def open_file(target: str) -> bool:
+    for tool in (["xdg-open"], ["gio", "open"]):
+        if shutil.which(tool[0]):
+            return _start(tool + [_expand(target)])
+    log.error("xdg-open e gio non trovati: impossibile aprire %s", target)
+    return False
+
+
+def shell_open(target: str, args: str = "", cwd: str = "", admin: bool = False) -> bool:
+    target, cwd = _expand(target), _expand(cwd)
+    try:
+        extra = shlex.split(os.path.expandvars(args)) if args else []
+    except ValueError as e:
+        log.error("argomenti non validi per %s: %s", target, e)
+        return False
+    if target.lower().endswith(".desktop") and os.path.isfile(target):
+        if not shutil.which("gio"):
+            log.error("gio non trovato: impossibile avviare %s", target)
+            return False
+        return _start(["gio", "launch", target] + extra, cwd)
+    if is_app(target):
+        return _start([target] + extra, cwd)
+    if target and "/" not in target and shutil.which(target):
+        return _start([target] + extra, cwd)
+    return open_file(target)
+
+
+# ---- icone dentro .exe e .dll: solo Windows ----
+
+def icon_count(path: str) -> int:
+    return 0
+
+
+def extract_icon_bgra(path: str, index: int, size: int):
+    return None
+
+
+# ---- scorciatoie globali: non ancora disponibili ----
+
+def parse_hotkey(text: str):
+    # Stessa sintassi di winapi.parse_hotkey: "Ctrl+Shift+V"
+    mods, key = [], None
+    for part in [p.strip().lower() for p in text.split("+") if p.strip()]:
+        if part in ("ctrl", "control", "shift", "alt", "win", "super"):
+            mods.append(part)
+        elif len(part) == 1 and part.isalnum():
+            key = part
+        elif part.startswith("f") and part[1:].isdigit() and 1 <= int(part[1:]) <= 24:
+            key = part
+        else:
+            return None
+    return (mods, key) if mods and key else None
+
+
+def register_hotkey(hwnd, hotkey_id: int, text: str) -> bool:
+    log.info("scorciatoie globali non ancora disponibili su Linux: %s", text)
+    return False
+
+
+def unregister_hotkey(hwnd, hotkey_id: int):
+    pass
+
+
+# ---- cifratura legata all'utente: senza, le voci segrete non vanno su disco ----
+
+def dpapi_protect(data: bytes):
+    return None
+
+
+def dpapi_unprotect(data: bytes):
+    return None
+
+
+# ---- avvio automatico all'accesso ----
+
+def _autostart_path() -> str:
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(base, "autostart", "dock-launcher.desktop")
+
+
+def _exec_quote(arg: str) -> str:
+    # Regole di quotatura della chiave Exec
+    for ch in ("\\", '"', "`", "$"):
+        arg = arg.replace(ch, "\\" + ch)
+    return '"' + arg.replace("\\", "\\\\").replace("%", "%%") + '"'
+
+
+def autostart_command(script: str) -> str:
+    if getattr(sys, "frozen", False):
+        return _exec_quote(sys.executable)
+    return _exec_quote(sys.executable) + " " + _exec_quote(os.path.abspath(script))
+
+
+def autostart_get() -> bool:
+    return os.path.exists(_autostart_path())
+
+
+def autostart_set(on: bool, script: str) -> bool:
+    path = _autostart_path()
+    try:
+        if on:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write("[Desktop Entry]\nType=Application\nName=Dock Launcher\n"
+                         f"Exec={autostart_command(script)}\nTerminal=false\n")
+        elif os.path.exists(path):
+            os.remove(path)
+        log.info("avvio all'accesso %s", "attivato" if on else "disattivato")
+        return True
+    except OSError:
+        log.exception("%s non scrivibile", path)
+        return False

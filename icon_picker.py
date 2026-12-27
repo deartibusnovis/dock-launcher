@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 
 import icons
 import themes
-import winapi
+from sysapi import WINDOWS, winapi
 from config import Node
 
 GRID_ICON = 48
@@ -53,6 +53,7 @@ class IconPicker(QDialog):
         self.tabs = QTabWidget(self)
         self.tabs.addTab(self._build_file_tab(), "Da file")
         self.tabs.addTab(self._build_res_tab(), "Da eseguibile o DLL")
+        self.tabs.setTabVisible(1, WINDOWS)
         self.tabs.addTab(self._build_theme_tab(), "Tema")
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -71,7 +72,7 @@ class IconPicker(QDialog):
         elif cur:
             self.file_edit.setText(cur)
             self._preview_file()
-        else:
+        elif WINDOWS:
             self._load_library(self.lib_combo.currentText())
 
     # ---- scheda immagine ----

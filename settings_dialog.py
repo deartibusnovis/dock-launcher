@@ -32,13 +32,18 @@ from PySide6.QtWidgets import (
 )
 
 import themes
-import winapi
+from sysapi import WINDOWS, winapi
 
 STYLES = [("Vetro", "glass"), ("Flat", "flat"), ("Gradiente", "gradient"), ("Minimal", "minimal"),
           ("Mica (Windows 11)", "mica"), ("Ripiano 3D (dock in basso)", "shelf"), ("Immagine", "image")]
 BACKGROUNDS = [("Acrylic", "acrylic"), ("Sfocato", "blur"), ("Solo tinta", "tint"), ("Trasparente", "transparent")]
-THEMES = [("Scuro", "dark"), ("Chiaro", "light"), ("Segui il tema di Windows", "system")]
+THEMES = [("Scuro", "dark"), ("Chiaro", "light"), ("Segui il tema del sistema", "system")]
 TINTS = [("Leggera", "low"), ("Media", "medium"), ("Intensa", "high")]
+
+
+if not winapi.HAS_BLUR:
+    STYLES = [s for s in STYLES if s[1] != "mica"]
+    BACKGROUNDS = [b for b in BACKGROUNDS if b[1] not in ("acrylic", "blur")]
 
 
 class SettingsDialog(QDialog):
@@ -175,7 +180,7 @@ class SettingsDialog(QDialog):
         self.leave_delay.setEnabled(self.leave.isChecked())
         self.leave.toggled.connect(self.leave_delay.setEnabled)
         f.addRow("Chiudi dopo", self.leave_delay)
-        self.autostart = QCheckBox("Avvio con Windows")
+        self.autostart = QCheckBox("Avvio con Windows" if WINDOWS else "Avvio all'accesso")
         self.autostart.setChecked(self.autostart0)
         self.autostart.toggled.connect(lambda v: winapi.autostart_set(bool(v), self._script()))
         f.addRow(self.autostart)

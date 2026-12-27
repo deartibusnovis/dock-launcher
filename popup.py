@@ -20,7 +20,7 @@ from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-import winapi
+from sysapi import winapi
 
 RADIUS = 12
 MARGIN = 10      # distanza tra pannello e icona di origine

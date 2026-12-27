@@ -37,7 +37,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
 
 import config
-import winapi
+from sysapi import winapi
 from version import __version__
 
 log = logging.getLogger("dock.update")

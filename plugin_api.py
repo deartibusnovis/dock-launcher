@@ -31,10 +31,12 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLineEdit, QVBoxLayout
 
-from config import APP_DIR, RES_DIR
+from config import APP_DIR, RES_DIR, WINDOWS
 
 log = logging.getLogger("dock.plugins")
 
+# v0.19.0: plugin inclusi che leggono il registro di Windows
+WINDOWS_ONLY = ("programs.py", "startup.py")
 # v0.15.0: RES_DIR = cartella del codice, o delle risorse nel pacchetto PyInstaller
 PLUGIN_DIRS = [
     os.path.join(RES_DIR, "plugins"),
@@ -108,6 +110,8 @@ def discover() -> dict:
             continue
         for fn in sorted(os.listdir(d)):
             if not fn.endswith(".py") or fn.startswith("_"):
+                continue
+            if not WINDOWS and fn in WINDOWS_ONLY and d == PLUGIN_DIRS[0]:
                 continue
             path = os.path.join(d, fn)
             try:

@@ -20,6 +20,21 @@ La configurazione sta in `%APPDATA%\dock\dock.json`; al primo avvio viene creata
 
 I temi di icone non sono nel repository: `themes.py` spiega come installarli.
 
+### Linux (in lavorazione)
+
+Provato su GNOME con Wayland; la barra usa XWayland. Su Fedora:
+
+```bash
+sudo dnf install git xcb-util-cursor
+git clone https://github.com/deartibusnovis/dock-launcher.git
+cd dock-launcher
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python dock_window.py
+```
+
+La configurazione sta in `~/.config/dock/dock.json`. I temi di icone si scaricano con `.venv/bin/python themes.py install-papirus` (oppure `install-fluent`, `install-twemoji`).
+
 ## Pacchetto di installazione
 
 Servono PyInstaller nel venv e Inno Setup 6. Il pacchetto include i temi installati in `%APPDATA%\dock\themes`.

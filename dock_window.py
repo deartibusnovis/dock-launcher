@@ -150,10 +150,9 @@ from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QMenu, QMessageB
 import config
 import dnd
 import icons
-import tasks
 import themes
 import updater
-import winapi
+from sysapi import WINDOWS, tasks, winapi
 from version import __version__
 from editor import PropertiesDialog
 from folder_panel import FolderPanel, fill_sort_menu
@@ -179,7 +178,7 @@ HIDE_MS = 220      # durata dello scivolamento dell'autohide
 EDGE_ZONE = 3      # px dal bordo che fanno ricomparire il dock nascosto
 SUMMON_HOLD = 3    # s in cui il dock richiamato da un secondo avvio resta visibile
 EDGE_DIAG_S = 2    # s col mouse sul bordo e barra nascosta prima della riga di log
-INSTANCE_NAME = "DockLauncher-" + (os.environ.get("USERNAME") or "user")
+INSTANCE_NAME = "DockLauncher-" + (os.environ.get("USERNAME") or os.environ.get("USER") or "user")
 SWITCH_MS = 180    # sosta del mouse su un'altra cartella prima di cambiare pannello
 
 TINT_RGB = {"dark": (32, 32, 40), "light": (238, 238, 244)}
@@ -214,6 +213,8 @@ def window_flags(settings: dict):
     f = Qt.FramelessWindowHint | Qt.Tool
     if settings.get("topmost", True):
         f |= Qt.WindowStaysOnTopHint
+    if not WINDOWS:
+        f |= Qt.WindowDoesNotAcceptFocus   # su Windows ci pensa winapi.set_noactivate
     return f
 
 
@@ -232,6 +233,10 @@ SHADOW_M = 14                     # margine attorno alla barra per l'ombra
 DROP_LINK_CHOICES = [("Copia", "copy"), ("Sposta", "move"), ("Chiedi ogni volta", "ask")]
 STYLE_CHOICES = [("Vetro", "glass"), ("Flat", "flat"), ("Gradiente", "gradient"), ("Minimal", "minimal"),
                  ("Mica (Windows 11)", "mica"), ("Ripiano 3D", "shelf"), ("Immagine", "image")]
+MATERIAL_CHOICES = [("Acrylic", "acrylic"), ("Sfocato", "blur"), ("Solo tinta", "tint"), ("Trasparente", "transparent")]
+if not winapi.HAS_BLUR:
+    STYLE_CHOICES = [s for s in STYLE_CHOICES if s[1] != "mica"]
+    MATERIAL_CHOICES = [m for m in MATERIAL_CHOICES if m[1] not in ("acrylic", "blur")]
 
 
 def shelf_lift(settings: dict) -> int:
@@ -252,6 +257,9 @@ class DockBackground(QWidget):
         self._img = (None, None)  # v0.18.1: (percorso, QPixmap) dello stile Immagine
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        if not WINDOWS:
+            winapi.setup_window(self)
+            self.setWindowFlag(Qt.WindowTransparentForInput, True)
         self.setWindowTitle("Dock sfondo")
 
     # ---- stile ----
@@ -660,6 +668,9 @@ class DockWindow(QWidget):
         self.bg = bg
         self.cfg = cfg
         self.setAttribute(Qt.WA_TranslucentBackground)
+        if not WINDOWS:
+            winapi.setup_window(self)
+        self.input_rect = None    # v0.19.0, Linux: zona della finestra che riceve il mouse
         self.setAcceptDrops(True)
         self.setMouseTracking(True)
         self.setWindowTitle("Dock")
@@ -681,7 +692,8 @@ class DockWindow(QWidget):
         self.hotkey_wanted = {}   # plugin -> [(testo, funzione)] anche se disattivate
         self._hk_next = 1
         self.hk_filter = HotkeyFilter(self)
-        QApplication.instance().installNativeEventFilter(self.hk_filter)
+        if winapi.HAS_HOTKEYS:
+            QApplication.instance().installNativeEventFilter(self.hk_filter)
         QApplication.instance().aboutToQuit.connect(self.stop_plugins)
         self.press_node = None
         self.press_pos = None
@@ -1092,7 +1104,19 @@ class DockWindow(QWidget):
         m = self.bg.margin()   # v0.18.1: spazio per l'ombra attorno alla barra
         self.bg.setGeometry(QRect(int(tl.x() + bar.left()) - m, int(tl.y() + bar.top()) - m,
                                   int(round(bar.width())) + 2 * m, int(bar.height()) + 2 * m))
+        if not WINDOWS:
+            self._update_input(bar)
         self.update()
+
+    def _catches_all(self) -> bool:
+        # Dock attivo: anche lo spazio attorno alla barra riceve il mouse
+        return (self.h > 0 or self.drop_x is not None or self.drop_folder is not None
+                or self.drop_merge is not None or self.win_drag is not None)
+
+    def _update_input(self, bar):
+        r = self.rect() if self._catches_all() else bar.toAlignedRect()
+        if r != self.input_rect and winapi.set_input_rect(self, r):
+            self.input_rect = r
 
     def showEvent(self, ev):
         super().showEvent(ev)
@@ -1110,7 +1134,7 @@ class DockWindow(QWidget):
         # Alfa 1: invisibile ma intercetta il mouse. Fuori dalla barra solo con il dock attivo,
         # altrimenti lo spazio sopra la barra resta trasparente ai clic.
         catch = QColor(0, 0, 0, 1)
-        if self.h > 0 or self.drop_x is not None or self.drop_folder is not None or self.drop_merge is not None or self.win_drag is not None:
+        if self._catches_all():
             p.fillRect(self.rect(), catch)
         else:
             p.fillRect(bar, catch)
@@ -1360,7 +1384,7 @@ class DockWindow(QWidget):
     def launch(self, n, new: bool = False, admin: bool = False):
         if n.type == "app":
             # v0.18.0: "come amministratore" apre sempre un'istanza nuova
-            admin = admin or n.run_as_admin
+            admin = (admin or n.run_as_admin) and winapi.CAN_ELEVATE
             if not new and not admin and not n.new_window and self.st.get("activate_running", True) and self.running.get(n.id):
                 tasks.activate(self.running[n.id])
                 return
@@ -1369,7 +1393,7 @@ class DockWindow(QWidget):
             self.open_folder(n)
             return
         elif n.type == "file":
-            ok = winapi.shell_open(n.path)
+            ok = winapi.open_file(n.path)
         elif n.type == "url":
             ok = winapi.shell_open(n.url)
         elif n.type == "plugin":
@@ -1564,7 +1588,8 @@ class DockWindow(QWidget):
                 menu.addAction("Nuova finestra", lambda: self.launch(node, new=True))
             if node.type == "app":
                 # v0.18.0: avvio elevato (richiesta UAC), sempre nuova istanza
-                menu.addAction("Esegui come amministratore", lambda: self.launch(node, admin=True))
+                if winapi.CAN_ELEVATE:
+                    menu.addAction("Esegui come amministratore", lambda: self.launch(node, admin=True))
                 menu.addSeparator()
             menu.addAction("Cambia icona...", lambda: self.change_icon(node))
             reset = menu.addAction("Icona predefinita", lambda: self.reset_icon(node))
@@ -1623,14 +1648,13 @@ class DockWindow(QWidget):
         self._toggle(mag, "Attivo", "magnify_enabled", True)
         # v0.18.1: stile della barra; "Sfondo" resta il materiale dello stile Vetro
         self._choice_menu(menu, "Stile", "style", STYLE_CHOICES)
-        look = self._choice_menu(menu, "Materiale", "background", [
-            ("Acrylic", "acrylic"), ("Sfocato", "blur"), ("Solo tinta", "tint"), ("Trasparente", "transparent")])
+        look = self._choice_menu(menu, "Materiale", "background", MATERIAL_CHOICES)
         # v0.18.1: il materiale vale solo per Vetro e Ripiano 3D; tema e tinta restano attivi
         if self.st.get("style", "glass") not in MATERIAL_STYLES:
-            for a in look.actions()[:4]:
+            for a in look.actions()[:len(MATERIAL_CHOICES)]:
                 a.setEnabled(False)
         look.addSeparator()
-        for label, value in (("Tema scuro", "dark"), ("Tema chiaro", "light"), ("Segui il tema di Windows", "system")):
+        for label, value in (("Tema scuro", "dark"), ("Tema chiaro", "light"), ("Segui il tema del sistema", "system")):
             a = look.addAction(label)
             a.setCheckable(True)
             a.setChecked(self.st.get("theme") == value)
@@ -1681,7 +1705,7 @@ class DockWindow(QWidget):
         self._toggle(menu, "Consenti piu' istanze", "allow_multiple", False)
         # v0.18.2: collegamenti trascinati sul dock (Maiusc = sposta, Ctrl = copia)
         self._choice_menu(menu, "Collegamenti trascinati", "drop_links", DROP_LINK_CHOICES)
-        auto = menu.addAction("Avvio con Windows")
+        auto = menu.addAction("Avvio con Windows" if WINDOWS else "Avvio all'accesso")
         auto.setCheckable(True)
         auto.setChecked(winapi.autostart_get())
         auto.triggered.connect(lambda on: winapi.autostart_set(bool(on), os.path.abspath(__file__)))
@@ -1692,7 +1716,7 @@ class DockWindow(QWidget):
         menu.addAction("Apri dock.json", lambda: winapi.shell_open(self.cfg.path))
         menu.addSeparator()
         upd = getattr(self, "updater", None)
-        if upd is not None:
+        if upd is not None and WINDOWS:   # su Linux non c'e' ancora un pacchetto
             if upd.available:
                 menu.addAction(f"Aggiorna a v{upd.available['version']}...", lambda: upd.ask())
             self._toggle(menu, "Controlla aggiornamenti", "update_check", True)
@@ -1899,7 +1923,7 @@ class DockWindow(QWidget):
             log.info("dock mostrato")
 
     def _update_tick(self):
-        if self.updater.due():
+        if WINDOWS and self.updater.due():
             self.updater.check(manual=False)
 
     def show_about(self):
@@ -1917,7 +1941,7 @@ class DockWindow(QWidget):
         QMessageBox.about(
             self, "Informazioni sul dock",
             "<h3>Dock</h3>"
-            "<p>Launcher per Windows in stile macOS, Python + PySide6.</p>"
+            "<p>Launcher in stile macOS, Python + PySide6.</p>"
             "<p><b>Created, designed and built by Roberto Agria, with some outside help</b></p>"
             + f"<p>Versione {__version__}" + (f" (commit {ver})" if ver else "") + "</p>"
             + "<p><a href='https://github.com/deartibusnovis/dock-launcher'>github.com/deartibusnovis/dock-launcher</a></p>")
@@ -2164,6 +2188,8 @@ class DockWindow(QWidget):
             path = dnd.keep_link(os.path.normpath(url.toLocalFile()), move, errors)
             base = os.path.basename(path.rstrip("\\/")) or path
             stem, ext = os.path.splitext(base)
+            if not WINDOWS and winapi.is_app(path):
+                return config.Node(type="app", name=winapi.app_name(path), path=path)
             if os.path.isfile(path) and ext.lower() in APP_EXT:
                 return config.Node(type="app", name=stem, path=path)
             return config.Node(type="file", name=base, path=path)
@@ -2233,7 +2259,11 @@ class DialogOnTop(QObject):
 
 def main() -> int:
     setup_logging()
+    if not WINDOWS:
+        winapi.prepare()
     app = QApplication(sys.argv)
+    if not WINDOWS:
+        winapi.after_app()
     app.setQuitOnLastWindowClosed(False)
     # v0.12.3: i tooltip sopra i pannelli trasparenti uscivano come un riquadro
     # nero con il testo illeggibile; colori espliciti e sfondo pieno

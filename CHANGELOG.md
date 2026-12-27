@@ -3,6 +3,13 @@
 Formato: una sezione per versione, la piu' recente in alto. Schema MAJOR.MINOR.PATCH:
 MINOR per i passi con funzioni nuove, PATCH per le sole correzioni.
 
+## v0.19.0 (in lavorazione)
+
+- Prima versione per Linux, provata su GNOME con Wayland (la barra passa da XWayland): barra, cartelle, stili, impostazioni, Clipboard, temi di icone, avvio di app .desktop, programmi, file e link, avvio automatico all'accesso. La configurazione sta in ~/.config/dock.
+- Le funzioni di sistema si scelgono in sysapi.py: winapi.py e tasks.py su Windows, linuxapi.py e linuxtasks.py su Linux.
+- Non ancora disponibili su Linux: finestre aperte, scorciatoie globali, sfocatura (Acrylic, Sfocato e Mica), aggiornamenti automatici, plugin Programmi installati e Avvio automatico.
+- Windows: cambia solo un testo, "Segui il tema del sistema" al posto di "Segui il tema di Windows".
+
 ## v0.18.3 (23-12-2026)
 
 - Il progetto si e' spostato su GitHub in deartibusnovis: i sorgenti sono pubblici in github.com/deartibusnovis/dock-launcher. Controllo degli aggiornamenti, "Informazioni sul dock" e installer usano i nuovi indirizzi.

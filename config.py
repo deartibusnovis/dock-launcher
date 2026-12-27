@@ -42,14 +42,24 @@ from typing import Iterator, Optional
 TYPES = ("app", "file", "url", "folder", "separator", "plugin")
 SCHEMA_VERSION = 1
 
+WINDOWS = sys.platform == "win32"
+
+
+def _config_base() -> str:
+    # %APPDATA% su Windows, ~/.config (o XDG_CONFIG_HOME) su Linux
+    if WINDOWS:
+        return os.environ.get("APPDATA", os.path.expanduser("~"))
+    return os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+
+
 # v0.15.0: DOCK_HOME sostituisce %APPDATA%\dock (prove del pacchetto senza
 # toccare la configurazione reale). FROZEN: dock impacchettato con PyInstaller;
 # RES_DIR e' la cartella delle risorse incluse (esempio, plugin, temi).
-APP_DIR = os.environ.get("DOCK_HOME") or os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "dock")
+APP_DIR = os.environ.get("DOCK_HOME") or os.path.join(_config_base(), "dock")
 FROZEN = bool(getattr(sys, "frozen", False))
 RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 CONFIG_PATH = os.path.join(APP_DIR, "dock.json")
-EXAMPLE_PATH = os.path.join(RES_DIR, "dock.example.json")
+EXAMPLE_PATH = os.path.join(RES_DIR, "dock.example.json" if WINDOWS else "dock.example.linux.json")
 
 
 class ConfigError(Exception):
@@ -428,6 +438,12 @@ def load(path: Optional[str] = None) -> DockConfig:
         settings={**DEFAULT_SETTINGS, **raw.get("settings", {})},
         path=path,
     )
+    if not WINDOWS:
+        # v0.19.0: materiali di Windows non disponibili, uso quelli dipinti dal dock
+        if cfg.settings["background"] in ("acrylic", "blur"):
+            cfg.settings["background"] = "tint"
+        if cfg.settings["style"] == "mica":
+            cfg.settings["style"] = "flat"
     seen = set()
     for n, _, _ in cfg.walk():
         if n.id in seen:

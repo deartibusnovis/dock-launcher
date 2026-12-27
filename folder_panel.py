@@ -22,7 +22,7 @@
 # al massimo LIVE_MAX elementi; .lnk ed .exe diventano applicazioni (con il
 # nome senza estensione). Le sottocartelle si aprono nello stesso pannello.
 # Dentro una cartella dinamica non si modifica niente: il menu offre solo
-# "Apri in Esplora file".
+# FILES_LABEL.
 #
 # v0.12.0: le icone del pannello si trascinano sulla barra del dock (nella
 # posizione indicata dalla linea di inserimento) o su un'altra cartella del
@@ -48,7 +48,7 @@ import config
 import dnd
 import icons
 import preview
-import winapi
+from sysapi import WINDOWS, winapi
 from editor import PropertiesDialog
 from icon_picker import IconPicker
 from popup import PopupPanel
@@ -102,6 +102,7 @@ MAX_COLS = 6
 MAX_ROWS = 4     # oltre si scorre
 TILE_W = 96
 LIVE_MAX = 400
+FILES_LABEL = "Apri in Esplora file" if WINDOWS else "Apri in File"
 MIME_NODE = "application/x-dock-node"  # come in dock_window.py: id del nodo trascinato
 SKIP = {"desktop.ini", "thumbs.db", "setup.ini", "tlbdata.xml", "namespace.fld"}
 
@@ -142,6 +143,8 @@ def live_children(node: config.Node) -> list:
         return []
     dirs, files = [], []
     for e in entries:
+        if not WINDOWS and e.name.startswith("."):
+            continue
         if e.name.lower() in SKIP or e.name.startswith("~$"):
             continue
         try:
@@ -156,7 +159,9 @@ def live_children(node: config.Node) -> list:
         out.append(config.Node(type="file", name=e.name, path=e.path, live=True))
     for e in sorted(files, key=lambda x: x.name.lower()):
         stem, ext = os.path.splitext(e.name)
-        if ext.lower() in (".lnk", ".exe"):
+        if not WINDOWS and ext.lower() == ".desktop":
+            out.append(config.Node(type="app", name=winapi.app_name(e.path), path=e.path))
+        elif ext.lower() in (".lnk", ".exe"):
             out.append(config.Node(type="app", name=stem, path=e.path))
         else:
             out.append(config.Node(type="file", name=stem if ext.lower() == ".url" else e.name, path=e.path))
@@ -397,7 +402,7 @@ class FolderPanel(PopupPanel):
         if self.current.is_live:
             # Elemento di una cartella dinamica: niente modifiche
             folder = node.expanded("path") if node.is_live else os.path.dirname(node.expanded("path"))
-            menu.addAction("Apri in Esplora file", lambda: winapi.shell_open(folder))
+            menu.addAction(FILES_LABEL, lambda: winapi.shell_open(folder))
             self.hold()
             menu.exec(gpos)
             self.release()
@@ -406,7 +411,8 @@ class FolderPanel(PopupPanel):
             # v0.17.5: istanza nuova anche se l'app e' gia' aperta
             menu.addAction("Nuova finestra", lambda: self.activate(node, new=True))
             # v0.18.0: avvio elevato (richiesta UAC)
-            menu.addAction("Esegui come amministratore", lambda: self.activate(node, admin=True))
+            if winapi.CAN_ELEVATE:
+                menu.addAction("Esegui come amministratore", lambda: self.activate(node, admin=True))
             menu.addSeparator()
         menu.addAction("Cambia icona...", lambda: self._dialog(lambda: self._change_icon(node)))
         reset = menu.addAction("Icona predefinita", lambda: self._reset_icon(node))
@@ -427,7 +433,7 @@ class FolderPanel(PopupPanel):
     def contextMenuEvent(self, ev):
         menu = QMenu(self)
         if self.current.is_live:
-            menu.addAction("Apri in Esplora file", lambda: winapi.shell_open(self.current.expanded("path")))
+            menu.addAction(FILES_LABEL, lambda: winapi.shell_open(self.current.expanded("path")))
             self.hold()
             menu.exec(ev.globalPos())
             self.release()

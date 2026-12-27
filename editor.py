@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 import icons
 from config import Node
 from icon_picker import IconPicker
+from sysapi import WINDOWS, winapi
 
 TYPE_LABEL = {"app": "Applicazione", "file": "File o cartella", "url": "Indirizzo web", "folder": "Cartella del dock"}
 
@@ -59,9 +60,10 @@ class PropertiesDialog(QDialog):
             self.new_window.setChecked(node.new_window)
             form.addRow("", self.new_window)
             # v0.18.0: avvio elevato a ogni clic (Windows mostra sempre la richiesta UAC)
-            self.run_as_admin = QCheckBox("Avvia sempre come amministratore")
-            self.run_as_admin.setChecked(node.run_as_admin)
-            form.addRow("", self.run_as_admin)
+            if winapi.CAN_ELEVATE:
+                self.run_as_admin = QCheckBox("Avvia sempre come amministratore")
+                self.run_as_admin.setChecked(node.run_as_admin)
+                form.addRow("", self.run_as_admin)
         elif node.type == "file":
             self.path = QLineEdit(node.path)
             form.addRow("Percorso", self._with_buttons(
@@ -120,10 +122,14 @@ class PropertiesDialog(QDialog):
         return os.path.dirname(cur) if cur else os.path.expanduser("~")
 
     def _browse_app(self):
+        start = self._start_dir()
+        if not WINDOWS and not self.path.text().strip():
+            start = winapi.APPS_DIR
         # DontResolveSymlinks: un .lnk scelto resta .lnk invece di diventare il suo bersaglio
         path, _ = QFileDialog.getOpenFileName(
-            self, "Scegli un programma", self._start_dir(),
-            "Programmi e collegamenti (*.exe *.lnk *.bat *.cmd *.ps1 *.msc);;Tutti i file (*)",
+            self, "Scegli un programma", start,
+            "Programmi e collegamenti (*.exe *.lnk *.bat *.cmd *.ps1 *.msc);;Tutti i file (*)" if WINDOWS
+            else "Applicazioni (*.desktop);;Tutti i file (*)",
             options=QFileDialog.Option.DontResolveSymlinks,
         )
         if path:
@@ -154,6 +160,10 @@ class PropertiesDialog(QDialog):
         # Nome proposto dal file, solo se l'utente non l'ha gia' scritto
         p = self.path.text().strip()
         if p and not self.name.text().strip():
+            if not WINDOWS and self.node.type == "app":
+                self.name.setText(winapi.app_name(os.path.expandvars(p)))
+                self._refresh_preview()
+                return
             base = os.path.basename(p.rstrip("\\/")) or p
             self.name.setText(os.path.splitext(base)[0] if self.node.type == "app" else base)
         self._refresh_preview()

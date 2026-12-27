@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "settings": {
+    "position": "bottom",
+    "icon_size": 48,
+    "magnify": 1.8,
+    "autohide": false,
+    "icon_theme": ""
+  },
+  "items": [
+    {"type": "app", "name": "File", "path": "/usr/share/applications/org.gnome.Nautilus.desktop"},
+    {"type": "file", "name": "Home", "path": "$HOME", "live": true},
+    {"type": "separator"},
+    {"type": "plugin", "plugin": "clipboard", "name": "Clipboard"}
+  ]
+}

@@ -33,6 +33,11 @@ shell32 = ctypes.windll.shell32
 
 # ---- SetWindowCompositionAttribute (non documentata, stabile da Win10 1803) ----
 
+# v0.19.0: funzioni che linuxapi.py non ha
+HAS_BLUR = True
+CAN_ELEVATE = True
+HAS_HOTKEYS = True
+
 ACCENT_ENABLE_BLURBEHIND = 3
 ACCENT_ENABLE_ACRYLICBLURBEHIND = 4
 WCA_ACCENT_POLICY = 19
@@ -161,6 +166,10 @@ def shell_open(target: str, args: str = "", cwd: str = "", admin: bool = False) 
     else:
         log.error("apertura fallita (%s) per %s", rc, target)
     return ok
+
+
+def open_file(target: str) -> bool:
+    return shell_open(target)
 
 
 # ---- estrazione icone da .exe/.dll/.icl ----

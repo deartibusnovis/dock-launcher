@@ -52,10 +52,9 @@ from PySide6.QtCore import QFileInfo, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QColorSpace, QIcon, QImage, QImageReader, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QFileIconProvider
 
-import tasks
 import themes
-import winapi
 from config import APP_DIR, Node
+from sysapi import WINDOWS, tasks, winapi
 
 log = logging.getLogger("dock.icons")
 
@@ -235,7 +234,10 @@ def _save_cache(pm: QPixmap, path: str) -> None:
 def _from_file(src: str, size: int) -> QPixmap:
     is_lnk = src.lower().endswith(".lnk")
     is_url = src.lower().endswith(".url")
-    key = _cache_key(src + ("|arrow-v2" if is_lnk else "|url-v1" if is_url else ""), size)
+    is_desktop = not WINDOWS and src.lower().endswith(".desktop")
+    # L'icona di un .desktop dipende dal tema di sistema, non solo dal file
+    extra = "|arrow-v2" if is_lnk else "|url-v1" if is_url else f"|desktop|{QIcon.themeName()}" if is_desktop else ""
+    key = _cache_key(src + extra, size)
     if key in _memory:
         return _memory[key]
     cached = os.path.join(CACHE_DIR, key + ".png")
@@ -260,6 +262,8 @@ def _from_file(src: str, size: int) -> QPixmap:
     if pm.isNull():
         if ext in IMAGE_EXT:
             icon = QIcon(src)
+        elif is_desktop:
+            icon = winapi.app_icon(src)
         else:
             icon = _prov().icon(QFileInfo(src))
         if icon.isNull():
@@ -314,6 +318,11 @@ def _custom_icon(node: Node, size: int) -> QPixmap:
 
 
 def _browser_icon(size: int) -> QPixmap:
+    if not WINDOWS:
+        if not _browser_exe:
+            _browser_exe.append(themes.default_browser_exe())
+        if _browser_exe[0]:
+            return _from_file(_browser_exe[0], size)
     probe = os.path.join(CACHE_DIR, "probe.html")
     if not os.path.exists(probe):
         os.makedirs(CACHE_DIR, exist_ok=True)
@@ -359,6 +368,16 @@ def _folder_icon(node: Node, size: int) -> QPixmap:
 _browser_exe = []
 
 
+def _app_theme_icon(path):
+    if WINDOWS or not path:
+        return themes.icon_for_exe(path)
+    for name in winapi.icon_names(path):
+        found = themes.icon_named(name) or themes.icon_for_exe(name)
+        if found:
+            return found
+    return None
+
+
 def _theme_icon(node: Node):
     # SVG del tema attivo per il nodo, oppure None
     if not themes.current():
@@ -366,12 +385,12 @@ def _theme_icon(node: Node):
     if node.type == "url":
         if not _browser_exe:
             _browser_exe.append(themes.default_browser_exe())
-        return themes.icon_for_exe(_browser_exe[0]) or themes.icon_named("web-browser")
+        return _app_theme_icon(_browser_exe[0]) or themes.icon_named("web-browser")
     src = node.expanded("path")
     if node.type == "file" and os.path.isdir(src):
         return themes.icon_named("folder", "places")
     if node.type == "app":
-        return themes.icon_for_exe(tasks.target_exe(node.path) or src)
+        return _app_theme_icon(tasks.target_exe(node.path) or src)
     return None
 
 

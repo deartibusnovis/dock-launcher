@@ -59,7 +59,7 @@ from PySide6.QtWidgets import (
 )
 
 import preview
-import winapi
+from sysapi import winapi
 from config import APP_DIR
 from plugin_api import DockPlugin
 from popup import PopupPanel
