@@ -5,6 +5,7 @@
 #
 #   ClickCatcher   chiude menu e pannelli con un clic fuori
 #   EdgeStrip      fa riapparire la barra nascosta quando il mouse tocca il bordo
+#                  e la tiene visibile finche' il mouse e' li' vicino
 #
 # Su Wayland il dock non viene avvisato dei clic sulle finestre delle altre
 # applicazioni ne' sul desktop. Mentre un menu o un pannello e' aperto, una
@@ -19,7 +20,7 @@
 import time
 
 from PySide6.QtCore import QRect, Qt
-from PySide6.QtGui import QGuiApplication, QRegion
+from PySide6.QtGui import QCursor, QGuiApplication, QRegion
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 import linuxapi
@@ -27,16 +28,38 @@ import linuxapi
 
 FLAGS = (Qt.FramelessWindowHint | Qt.Tool | Qt.X11BypassWindowManagerHint
          | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
+MARGIN = 8         # fascia attorno alla barra in cui il mouse conta come vicino, px
+REDRAWS = 4        # ridisegni dopo un cambio della zona del mouse (vedi _Catcher)
 SETTLE_S = 0.15    # ingressi da ignorare appena la striscia compare (vedi EdgeStrip)
 
 
-class ClickCatcher(QWidget):
+class _Catcher(QWidget):
+    # Base delle finestre invisibili. Mutter applica una nuova zona del mouse solo
+    # quando la finestra viene ridisegnata: dopo ogni cambio la ridisegno per alcuni
+    # giri del timer, altrimenti resta attiva la zona precedente.
     def __init__(self, dock):
         super().__init__(None, FLAGS)
         self.dock = dock
         self.region = None
+        self.redraws = 0
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
+
+    def apply_region(self, region) -> bool:
+        if region != self.region:
+            if not linuxapi.set_input_rects(self, list(region)):
+                return False
+            self.region = region
+            self.redraws = REDRAWS
+        if self.redraws:
+            self.redraws -= 1
+            self.update()
+        return True
+
+
+class ClickCatcher(_Catcher):
+    def __init__(self, dock):
+        super().__init__(dock)
         self.setWindowTitle("Dock clic esterni")
 
     def sync(self):
@@ -60,14 +83,12 @@ class ClickCatcher(QWidget):
         for w in menus + panels:
             region -= QRegion(w.frameGeometry())
         region.translate(-area.topLeft())
-        if region == self.region and self.isVisible():
-            return
-        self.setGeometry(QRect(area))
+        if self.geometry() != area:
+            self.setGeometry(QRect(area))
         if not self.isVisible():
+            self.region = None
             self.show()
-        if linuxapi.set_input_rects(self, list(region)):
-            self.region = region
-        else:
+        if not self.apply_region(region):
             self.hide()   # senza la zona ritagliata coprirebbe anche il dock
 
     def mousePressEvent(self, ev):
@@ -76,42 +97,77 @@ class ClickCatcher(QWidget):
         self.sync()
 
 
-class EdgeStrip(QWidget):
-    # Compare quando la barra e' nascosta e resta finche' il mouse non entra nella
-    # barra. Toglierla prima farebbe credere al dock che il mouse sia ancora li'.
+class EdgeStrip(_Catcher):
+    # Presente finche' l'autohide e' attivo. Con la barra nascosta riceve il mouse
+    # solo la striscia sul bordo; con la barra visibile anche lo spazio tra bordo e
+    # barra (edge_gap) e MARGIN px attorno, tolte le altre finestre del dock.
     def __init__(self, dock, height: int):
-        super().__init__(None, FLAGS)
-        self.dock = dock
+        super().__init__(dock)
         self.zone = height
         self.inside = False
         self.shown_at = 0.0
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.left_at = 0.0       # quando e dove il mouse e' uscito da striscia o barra
+        self.left_pos = None
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
         self.setWindowTitle("Dock bordo")
 
     def sync(self, on: bool, hidden: bool):
         # on: autohide attivo; hidden: barra fuori dallo schermo
-        if not on or self.dock.inside:
+        if not on:
             if self.isVisible():
                 self.hide()
             self.inside = False
-        elif hidden and not self.isVisible():
-            c = self.dock.center
-            scr = QGuiApplication.screenAt(c.toPoint()) or QGuiApplication.primaryScreen()
-            g = scr.availableGeometry()
-            w = int(self.dock.base_width())
-            y = g.y() if self.dock.edge == "top" else g.y() + g.height() - self.zone
-            self.setGeometry(int(c.x() - w / 2), y, w, self.zone)
+            self.region = None
+            return
+        dock = self.dock
+        scr = QGuiApplication.screenAt(dock.center.toPoint()) or QGuiApplication.primaryScreen()
+        g = scr.availableGeometry()
+        top = dock.edge == "top"
+        w = int(dock.base_width()) + 2 * MARGIN
+        h = int(dock.bar_h()) + dock.gap() + MARGIN
+        area = QRect(int(dock.center.x() - w / 2), g.y() if top else g.y() + g.height() - h, w, h)
+        if hidden:
+            y = area.y() if top else area.y() + h - self.zone
+            region = QRegion(area.x() + MARGIN, y, w - 2 * MARGIN, self.zone)
+        else:
+            region = QRegion(area)
+            if dock.input_rect is not None:
+                region -= QRegion(dock.input_rect.translated(dock.pos()))
+            for p in QApplication.topLevelWidgets():
+                if p.isVisible() and (isinstance(p, QMenu) or p.isModal()):
+                    region -= QRegion(p.frameGeometry())
+            for p in dock._open_panels():
+                region -= QRegion(p.frameGeometry())
+        region.translate(-area.topLeft())
+        if self.geometry() != area:
+            self.setGeometry(area)
+            self.region = None
+        if not self.isVisible():
             self.inside = False
             self.shown_at = time.monotonic()
             self.show()
+        if not self.apply_region(region):
+            self.hide()   # senza la zona ritagliata coprirebbe la barra
+
+    def mousePressEvent(self, ev):
+        # Vale come clic fuori: lo riceve questa finestra e non ClickCatcher
+        self.dock._close_panels()
+
+    def note_leave(self):
+        self.left_at = time.monotonic()
+        self.left_pos = QCursor.pos()
+
+    def stale_enter(self, pos) -> bool:
+        # Per XWayland il mouse resta nell'ultimo punto toccato: la barra che si
+        # nasconde ci passa sopra e riceve un ingresso falso, che la richiamerebbe
+        return (self.dock.hide_anim.endValue() == 1.0 and pos == self.left_pos
+                and time.monotonic() - self.left_at > SETTLE_S)
 
     def enterEvent(self, ev):
         # Appena la striscia compare arriva un ingresso falso, se l'ultima posizione
         # nota del mouse era qui; un movimento invece e' sempre vero
-        if time.monotonic() - self.shown_at > SETTLE_S:
+        if time.monotonic() - self.shown_at > SETTLE_S and not self.stale_enter(ev.globalPosition().toPoint()):
             self.inside = True
 
     def mouseMoveEvent(self, ev):
@@ -119,6 +175,7 @@ class EdgeStrip(QWidget):
 
     def leaveEvent(self, ev):
         self.inside = False
+        self.note_leave()
 
     def dragEnterEvent(self, ev):
         # File trascinato verso la barra nascosta: la richiamo, il rilascio avviene li'

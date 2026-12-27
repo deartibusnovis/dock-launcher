@@ -672,6 +672,7 @@ class DockWindow(QWidget):
             winapi.setup_window(self)
         self.input_rect = None    # v0.19.0, Linux: zona della finestra che riceve il mouse
         self.catcher = None       # v0.19.0, Linux: finestra che raccoglie i clic fuori da menu e pannelli
+        self.strip = None         # v0.19.0, Linux: striscia dell'autohide
         if not WINDOWS:
             from linuxcatcher import ClickCatcher, EdgeStrip
             self.catcher = ClickCatcher(self)
@@ -1285,12 +1286,16 @@ class DockWindow(QWidget):
         return items[-1][1].right() + SPACING / 2
 
     def enterEvent(self, ev):
+        if self.strip is not None and self.strip.stale_enter(ev.globalPosition().toPoint()):
+            return
         self.inside = True
         self.mouse_x = ev.position().x()
         self._animate_hover(1.0)
 
     def leaveEvent(self, ev):
         self.inside = False
+        if self.strip is not None:
+            self.strip.note_leave()
         self.switch_timer.stop()
         if self.win_drag is None:
             self._animate_hover(0.0)
