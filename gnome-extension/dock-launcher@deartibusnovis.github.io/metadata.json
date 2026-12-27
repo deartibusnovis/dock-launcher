@@ -1,0 +1,7 @@
+{
+  "uuid": "dock-launcher@deartibusnovis.github.io",
+  "name": "Dock Launcher",
+  "description": "Dice a Dock Launcher quali applicazioni sono aperte e gli permette di portarle in primo piano o ridurle a icona.",
+  "url": "https://github.com/deartibusnovis/dock-launcher",
+  "shell-version": ["46", "47", "48", "49", "50", "51"]
+}

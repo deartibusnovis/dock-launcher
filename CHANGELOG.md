@@ -9,7 +9,8 @@ MINOR per i passi con funzioni nuove, PATCH per le sole correzioni.
 - Le funzioni di sistema si scelgono in sysapi.py: winapi.py e tasks.py su Windows, linuxapi.py e linuxtasks.py su Linux.
 - Linux: un clic fuori da un menu o da un pannello lo chiude, anche sul desktop (linuxcatcher.py). Quel clic non arriva alla finestra sottostante.
 - Linux: con "Nascondi automaticamente" la barra riappare portando il mouse sul bordo, nel tratto dove si trova.
-- Non ancora disponibili su Linux: finestre aperte, scorciatoie globali, sfocatura (Acrylic, Sfocato e Mica), aggiornamenti automatici, plugin Programmi installati e Avvio automatico.
+- GNOME: puntino sotto le app aperte e clic che le porta in primo piano o le riduce a icona, con l'estensione di GNOME Shell in gnome-extension/ (GNOME 46-51).
+- Non ancora disponibili su Linux: scorciatoie globali, sfocatura (Acrylic, Sfocato e Mica), aggiornamenti automatici, plugin Programmi installati e Avvio automatico.
 - Windows: cambia solo un testo, "Segui il tema del sistema" al posto di "Segui il tema di Windows".
 
 ## v0.18.3 (23-12-2026)

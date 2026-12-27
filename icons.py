@@ -390,7 +390,7 @@ def _theme_icon(node: Node):
     if node.type == "file" and os.path.isdir(src):
         return themes.icon_named("folder", "places")
     if node.type == "app":
-        return _app_theme_icon(tasks.target_exe(node.path) or src)
+        return _app_theme_icon((tasks.target_exe(node.path) if WINDOWS else None) or src)
     return None
 
 
