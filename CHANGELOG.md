@@ -3,6 +3,11 @@
 Formato: una sezione per versione, la piu' recente in alto. Schema MAJOR.MINOR.PATCH:
 MINOR per i passi con funzioni nuove, PATCH per le sole correzioni.
 
+## v0.18.4 (in lavorazione)
+
+- Le icone trascinate sulla barra tornavano al loro posto: di nuovo funzionanti il riordino, lo spostamento in una cartella del dock, l'uscita da una cartella e la cartella creata trascinando un'icona su un'altra. Il difetto c'era nei sorgenti pubblicati dalla 0.18.2 in poi.
+- Plugin e separatori trascinati sopra un'altra icona o una cartella si riordinano soltanto: stanno solo sulla barra.
+
 ## v0.18.3 (23-12-2026)
 
 - Il progetto si e' spostato su GitHub in deartibusnovis: i sorgenti sono pubblici in github.com/deartibusnovis/dock-launcher. Controllo degli aggiornamenti, "Informazioni sul dock" e installer usano i nuovi indirizzi.

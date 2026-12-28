@@ -1357,6 +1357,50 @@ class DockWindow(QWidget):
         # Lo spostamento si applica solo a trascinamento concluso, fuori dal ciclo di drag
         self.apply_pending_move()
 
+    def apply_pending_move(self):
+        # v0.18.4: applica il rilascio registrato da dropEvent (riordino, spostamento
+        # in una cartella o icona su icona); lo chiama anche il pannello delle cartelle
+        move, merge = self.pending_move, self.pending_merge
+        self.pending_move = self.pending_merge = None
+        try:
+            if merge is not None:
+                self._merge_nodes(*merge)
+            elif move is not None:
+                self._move_node(*move)
+        except config.ConfigError as e:
+            log.error("spostamento fallito: %s", e)
+            QMessageBox.warning(self, "Spostamento non riuscito", str(e))
+
+    def _move_node(self, node_id, index, folder_id):
+        node = self.cfg.find(node_id)
+        if node is None:
+            return
+        if folder_id is not None:
+            self.cfg.move(node_id, folder_id)
+        else:
+            old = next((i for i, n in enumerate(self.cfg.items) if n.id == node_id), None)
+            if old is not None and old < index:
+                index -= 1   # togliendo l'icona, quelle alla sua destra scalano di un posto
+            if index == old:
+                return
+            self.cfg.move(node_id, None, index)
+        log.info("spostato %s", node.name or node.type)
+        self.commit()
+
+    def _merge_nodes(self, node_id, target_id):
+        # v0.16.0: icona su icona, cartella con entrambe al posto di quella di destinazione
+        target = self.cfg.find(target_id)
+        if target is None or target not in self.cfg.items or self.cfg.find(node_id) is None:
+            return
+        folder = config.Node(type="folder", name="Nuova cartella")
+        self.cfg.add(folder, None, self.cfg.items.index(target))
+        self.cfg.move(target_id, folder.id)
+        self.cfg.move(node_id, folder.id)
+        log.info("creata cartella con %s", ", ".join(n.name for n in folder.items))
+        self.commit()
+        # Nome chiesto subito, a trascinamento del tutto concluso
+        QTimer.singleShot(0, lambda: self.edit_node(folder))
+
     def launch(self, n, new: bool = False, admin: bool = False):
         if n.type == "app":
             # v0.18.0: "come amministratore" apre sempre un'istanza nuova
@@ -2019,8 +2063,15 @@ class DockWindow(QWidget):
         if target is not None and ev.mimeData().hasFormat(MIME_NODE) \
                 and bytes(ev.mimeData().data(MIME_NODE)).decode() == target.id:
             target = None  # una cartella non va dentro se stessa
+        dragged = None
+        if ev.mimeData().hasFormat(MIME_NODE):
+            dragged = self.cfg.find(bytes(ev.mimeData().data(MIME_NODE)).decode())
+        # v0.18.4: plugin e separatori stanno solo sulla barra, li' si riordinano soltanto
+        bar_only = dragged is not None and dragged.type in ("plugin", "separator")
+        if bar_only:
+            target = None
         merge = None
-        if target is None and ev.mimeData().hasFormat(MIME_NODE):
+        if target is None and not bar_only and ev.mimeData().hasFormat(MIME_NODE):
             merge = self._merge_target(ev.position())
             if merge is not None and bytes(ev.mimeData().data(MIME_NODE)).decode() == merge.id:
                 merge = None  # l'icona trascinata sopra se stessa
