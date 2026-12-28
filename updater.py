@@ -194,6 +194,7 @@ class Updater(QObject):
         threading.Thread(target=self._download, args=(info,), daemon=True).start()
 
     def _download(self, info):
+        folder = ""
         try:
             # RPM: cartella nuova e privata, perche' poi il file lo legge root
             folder = tempfile.mkdtemp(prefix="dock-launcher-") if config.PACKAGED else tempfile.gettempdir()
@@ -217,6 +218,8 @@ class Updater(QObject):
             os.replace(dest + ".part", dest)
             self.downloaded.emit(dest, "")
         except Exception as e:
+            if config.PACKAGED and folder:
+                shutil.rmtree(folder, ignore_errors=True)
             self.downloaded.emit("", str(e))
 
     def _on_downloaded(self, path, err):
