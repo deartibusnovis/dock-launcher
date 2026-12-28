@@ -11,7 +11,8 @@ MINOR per i passi con funzioni nuove, PATCH per le sole correzioni.
 - Linux: con "Nascondi automaticamente" la barra riappare portando il mouse sul bordo, nel tratto dove si trova, e resta visibile con il mouse tra bordo e barra o a pochi pixel di distanza, anche con "Distanza dal bordo" maggiore di 0.
 - GNOME: puntino sotto le app aperte e clic che le porta in primo piano o le riduce a icona, con l'estensione di GNOME Shell in gnome-extension/ (GNOME 46-51).
 - Linux, GNOME: scorciatoie globali dei plugin (Ctrl+Shift+V per gli appunti) tramite la stessa estensione. Dopo l'aggiornamento va reinstallata con `python3 gnome-extension/install.py`, poi bisogna uscire dalla sessione e rientrare.
-- Non ancora disponibili su Linux: sfocatura (Acrylic, Sfocato e Mica), aggiornamenti automatici, plugin Programmi installati e Avvio automatico.
+- Linux: plugin Programmi installati (app di sistema, dell'utente e Flatpak, con versione e dimensione; la disinstallazione passa da Software) e Avvio automatico (voci dell'utente e di sistema, senza sudo).
+- Non ancora disponibili su Linux: sfocatura (Acrylic, Sfocato e Mica), aggiornamenti automatici.
 - Windows: cambia solo un testo, "Segui il tema del sistema" al posto di "Segui il tema di Windows".
 
 ## v0.18.3 (23-12-2026)

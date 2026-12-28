@@ -72,6 +72,7 @@ class ListPanel(PopupPanel):
             f"QTreeWidget {{ background: transparent; border: none; color: {col}; }}"
             f"QTreeWidget::item {{ height: 26px; }}"
             f"QTreeWidget::item:hover, QTreeWidget::item:selected {{ background: {hover}; color: {col}; }}"
+            f"QHeaderView {{ background: transparent; }}"
             f"QHeaderView::section {{ background: {head}; color: {col}; border: none; padding: 4px; }}")
         hdr = self.tree.header()
         hdr.setStretchLastSection(True)

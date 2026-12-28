@@ -37,6 +37,8 @@ log = logging.getLogger("dock.plugins")
 
 # v0.19.0: plugin inclusi che leggono il registro di Windows
 WINDOWS_ONLY = ("programs.py", "startup.py")
+# Versioni per Linux degli stessi due plugin (stesso id)
+LINUX_ONLY = ("programs_linux.py", "startup_linux.py")
 # v0.15.0: RES_DIR = cartella del codice, o delle risorse nel pacchetto PyInstaller
 PLUGIN_DIRS = [
     os.path.join(RES_DIR, "plugins"),
@@ -111,7 +113,7 @@ def discover() -> dict:
         for fn in sorted(os.listdir(d)):
             if not fn.endswith(".py") or fn.startswith("_"):
                 continue
-            if not WINDOWS and fn in WINDOWS_ONLY and d == PLUGIN_DIRS[0]:
+            if fn in (LINUX_ONLY if WINDOWS else WINDOWS_ONLY) and d == PLUGIN_DIRS[0]:
                 continue
             path = os.path.join(d, fn)
             try:

@@ -246,6 +246,31 @@ def app_icon(path: str) -> QIcon:
     return QIcon.fromTheme(name) if name else QIcon()
 
 
+def data_dirs() -> list:
+    # Cartelle dei dati, dalla piu' importante; comprese quelle di Flatpak, che
+    # mancano dall'ambiente se la sessione e' partita prima di installarlo
+    home = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    out = [home, os.path.join(home, "flatpak/exports/share")]
+    out += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    out += ["/var/lib/flatpak/exports/share", "/usr/local/share", "/usr/share"]
+    return list(dict.fromkeys(os.path.normpath(d) for d in out if d))
+
+
+def is_true(entry: dict, key: str) -> bool:
+    return entry.get(key, "").strip().lower() in ("true", "1")
+
+
+def shown_here(entry: dict) -> bool:
+    # Vero se la voce e' destinata al desktop in uso (OnlyShowIn, NotShowIn, TryExec)
+    desk = {d for d in os.environ.get("XDG_CURRENT_DESKTOP", "GNOME").split(":") if d}
+    only = {d for d in entry.get("OnlyShowIn", "").split(";") if d}
+    never = {d for d in entry.get("NotShowIn", "").split(";") if d}
+    if (only and not only & desk) or never & desk:
+        return False
+    probe = entry.get("TryExec", "").strip()
+    return not probe or shutil.which(probe) is not None
+
+
 def default_browser():
     # Percorso del .desktop del browser predefinito
     try:
@@ -255,9 +280,7 @@ def default_browser():
         return None
     if not name:
         return None
-    dirs = [os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")]
-    dirs += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
-    for d in dirs:
+    for d in data_dirs():
         p = os.path.join(d, "applications", name)
         if os.path.exists(p):
             return p
@@ -392,7 +415,7 @@ def _autostart_path() -> str:
     return os.path.join(base, "autostart", "dock-launcher.desktop")
 
 
-def _exec_quote(arg: str) -> str:
+def exec_quote(arg: str) -> str:
     # Regole di quotatura della chiave Exec
     for ch in ("\\", '"', "`", "$"):
         arg = arg.replace(ch, "\\" + ch)
@@ -401,12 +424,13 @@ def _exec_quote(arg: str) -> str:
 
 def autostart_command(script: str) -> str:
     if getattr(sys, "frozen", False):
-        return _exec_quote(sys.executable)
-    return _exec_quote(sys.executable) + " " + _exec_quote(os.path.abspath(script))
+        return exec_quote(sys.executable)
+    return exec_quote(sys.executable) + " " + exec_quote(os.path.abspath(script))
 
 
 def autostart_get() -> bool:
-    return os.path.exists(_autostart_path())
+    # Hidden=true: voce presente ma disattivata (plugin Avvio automatico)
+    return os.path.exists(_autostart_path()) and not is_true(desktop_entry(_autostart_path()), "Hidden")
 
 
 def autostart_set(on: bool, script: str) -> bool:
