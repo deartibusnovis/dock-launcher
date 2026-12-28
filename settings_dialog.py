@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 import themes
+import updater
 from sysapi import WINDOWS, winapi
 
 STYLES = [("Vetro", "glass"), ("Flat", "flat"), ("Gradiente", "gradient"), ("Minimal", "minimal"),
@@ -150,7 +151,8 @@ class SettingsDialog(QDialog):
         f.addRow(self._check("Considera tutti i desktop virtuali", "running_all_desktops", True))
         f.addRow(self._check("Icona nella tray", "tray", True))
         f.addRow(self._check("Consenti piu' istanze", "allow_multiple", False))
-        f.addRow(self._check("Controlla aggiornamenti", "update_check", True))
+        if updater.SUPPORTED:
+            f.addRow(self._check("Controlla aggiornamenti", "update_check", True))
         # v0.18.2: collegamenti trascinati sul dock (Maiusc = sposta, Ctrl = copia)
         self.drop_links = self._combo([("Copia", "copy"), ("Sposta", "move"), ("Chiedi ogni volta", "ask")],
                                       st.get("drop_links", "copy"), "drop_links")

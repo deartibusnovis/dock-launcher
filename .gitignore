@@ -5,3 +5,4 @@ build/
 dist/
 *.spec
 *.tmp
+!packaging/dock-launcher.spec

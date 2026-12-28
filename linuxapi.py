@@ -32,6 +32,8 @@ import sys
 from PySide6.QtCore import QProcess, Qt
 from PySide6.QtGui import QIcon
 
+import config
+
 log = logging.getLogger("dock.linuxapi")
 
 HAS_BLUR = False
@@ -410,6 +412,9 @@ def dpapi_unprotect(data: bytes):
 
 # ---- avvio automatico all'accesso ----
 
+PACKAGE_CMD = "/usr/bin/dock-launcher"   # comando del pacchetto RPM
+
+
 def _autostart_path() -> str:
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
     return os.path.join(base, "autostart", "dock-launcher.desktop")
@@ -423,6 +428,8 @@ def exec_quote(arg: str) -> str:
 
 
 def autostart_command(script: str) -> str:
+    if config.PACKAGED:
+        return PACKAGE_CMD
     if getattr(sys, "frozen", False):
         return exec_quote(sys.executable)
     return exec_quote(sys.executable) + " " + exec_quote(os.path.abspath(script))
@@ -431,6 +438,13 @@ def autostart_command(script: str) -> str:
 def autostart_get() -> bool:
     # Hidden=true: voce presente ma disattivata (plugin Avvio automatico)
     return os.path.exists(_autostart_path()) and not is_true(desktop_entry(_autostart_path()), "Hidden")
+
+
+def autostart_refresh(script: str):
+    # Dock installato dal pacchetto: una voce gia' attiva creata dai sorgenti deve
+    # avviare il pacchetto, non la copia di prima
+    if autostart_get() and desktop_entry(_autostart_path()).get("Exec") != autostart_command(script):
+        autostart_set(True, script)
 
 
 def autostart_set(on: bool, script: str) -> bool:

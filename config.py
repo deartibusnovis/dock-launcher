@@ -58,6 +58,8 @@ def _config_base() -> str:
 APP_DIR = os.environ.get("DOCK_HOME") or os.path.join(_config_base(), "dock")
 FROZEN = bool(getattr(sys, "frozen", False))
 RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+# v0.19.0: dock installato dal pacchetto RPM (packaging/dock-launcher.spec)
+PACKAGED = not WINDOWS and os.path.exists(os.path.join(RES_DIR, "installed-rpm"))
 CONFIG_PATH = os.path.join(APP_DIR, "dock.json")
 EXAMPLE_PATH = os.path.join(RES_DIR, "dock.example.json" if WINDOWS else "dock.example.linux.json")
 

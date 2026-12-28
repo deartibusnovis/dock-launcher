@@ -19,6 +19,11 @@
 #                            con /RELAUNCH (l'installer riapre il dock) ed esce.
 #                            Dai sorgenti (venv) apre solo la pagina della release.
 #
+# v0.19.0, Linux: solo per il dock installato dal pacchetto RPM (config.PACKAGED).
+# Scarica l'RPM della release, controlla lo SHA256 e lo installa con dnf tramite
+# pkexec, che chiede la password; poi il dock si riavvia. Da "Software" di GNOME
+# non si puo': su Fedora 45 non apre i pacchetti RPM locali.
+#
 # Impostazioni: update_check (default True), update_skip, update_last
 # (ultimo controllo automatico, epoch). Il dock controlla UPDATE_FIRST_S secondi
 # dopo l'avvio e poi ogni UPDATE_EVERY_H ore.
@@ -27,6 +32,7 @@ import hashlib
 import json
 import logging
 import os
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -37,12 +43,15 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
 
 import config
-from sysapi import winapi
+from sysapi import WINDOWS, winapi
 from version import __version__
 
 log = logging.getLogger("dock.update")
 
 RELEASES_API = "https://api.github.com/repos/deartibusnovis/dock-launcher-releases/releases/latest"
+ASSET_EXT = ".rpm" if config.PACKAGED else ".exe"
+SUPPORTED = WINDOWS or config.PACKAGED            # su Linux dai sorgenti si usa git
+INSTALLABLE = config.FROZEN or config.PACKAGED    # aggiornamento diretto dal dock
 UPDATE_FIRST_S = 60
 UPDATE_EVERY_H = 24
 TIMEOUT_S = 20
@@ -64,7 +73,7 @@ def _fetch_latest() -> dict:
     })
     with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
         rel = json.load(r)
-    asset = next((a for a in rel.get("assets", []) if a.get("name", "").lower().endswith(".exe")), None)
+    asset = next((a for a in rel.get("assets", []) if a.get("name", "").lower().endswith(ASSET_EXT)), None)
     return {
         "version": rel.get("tag_name", "").lstrip("vV"),
         "notes": rel.get("body") or "",
@@ -79,6 +88,7 @@ def _fetch_latest() -> dict:
 class Updater(QObject):
     result = Signal(object, bool)       # info (o None), controllo manuale
     downloaded = Signal(str, str)       # percorso dell'installer, errore
+    installed = Signal(int, str)        # RPM: codice di uscita, messaggi di dnf
 
     def __init__(self, dock):
         super().__init__(dock)
@@ -88,6 +98,7 @@ class Updater(QObject):
         self.progress = None
         self.result.connect(self._on_result)
         self.downloaded.connect(self._on_downloaded)
+        self.installed.connect(self._on_installed)
 
     # ---- controllo ----
 
@@ -108,6 +119,8 @@ class Updater(QObject):
             info = _fetch_latest()
             new, cur = parse_version(info["version"]), parse_version(__version__)
             info = info if new and cur and new > cur else None
+            if info and config.PACKAGED and not info["asset"]:
+                info = None   # release solo per Windows
             err = ""
         except Exception as e:  # rete assente, limite dell'API, JSON inatteso
             info, err = None, str(e)
@@ -154,7 +167,7 @@ class Updater(QObject):
         box.setText(f"Disponibile la versione {info['version']} (installata: {__version__}).")
         if info.get("notes"):
             box.setDetailedText(info["notes"])
-        if config.FROZEN and info.get("asset"):
+        if INSTALLABLE and info.get("asset"):
             upd = box.addButton("Aggiorna", QMessageBox.AcceptRole)
         else:
             upd = box.addButton("Apri la pagina della release", QMessageBox.AcceptRole)
@@ -162,7 +175,7 @@ class Updater(QObject):
         skip = box.addButton("Salta questa versione", QMessageBox.DestructiveRole)
         box.exec()
         if box.clickedButton() is upd:
-            if config.FROZEN and info.get("asset"):
+            if INSTALLABLE and info.get("asset"):
                 self.install(info)
             else:
                 winapi.shell_open(info["url"])
@@ -181,8 +194,10 @@ class Updater(QObject):
         threading.Thread(target=self._download, args=(info,), daemon=True).start()
 
     def _download(self, info):
-        dest = os.path.join(tempfile.gettempdir(), info["asset_name"] or "DockLauncher-Setup.exe")
         try:
+            # RPM: cartella nuova e privata, perche' poi il file lo legge root
+            folder = tempfile.mkdtemp(prefix="dock-launcher-") if config.PACKAGED else tempfile.gettempdir()
+            dest = os.path.join(folder, os.path.basename(info["asset_name"]) or "DockLauncher-Setup.exe")
             req = urllib.request.Request(info["asset"], headers={"User-Agent": f"DockLauncher/{__version__}"})
             sha = hashlib.sha256()
             with urllib.request.urlopen(req, timeout=60) as r, open(dest + ".part", "wb") as fh:
@@ -193,6 +208,9 @@ class Updater(QObject):
                     sha.update(chunk)
                     fh.write(chunk)
             want = info.get("digest", "")
+            if config.PACKAGED and not want.startswith("sha256:"):
+                # dnf non controlla la firma dei pacchetti locali: senza SHA256 non installo
+                raise ValueError("SHA256 non pubblicato, file scartato")
             if want.startswith("sha256:") and want[7:].lower() != sha.hexdigest():
                 os.remove(dest + ".part")
                 raise ValueError("SHA256 diverso da quello pubblicato, file scartato")
@@ -209,6 +227,9 @@ class Updater(QObject):
             log.warning("download dell'aggiornamento non riuscito: %s", err)
             QMessageBox.warning(self.dock, "Aggiornamento", f"Download non riuscito:\n{err}")
             return
+        if config.PACKAGED:
+            self._install_rpm(path)
+            return
         log.info("avvio dell'installer %s", path)
         try:
             # /RELAUNCH: l'installer riapre il dock a fine installazione (dock.iss)
@@ -218,3 +239,40 @@ class Updater(QObject):
             QMessageBox.warning(self.dock, "Aggiornamento", f"Avvio dell'installer non riuscito:\n{e}")
             return
         QApplication.quit()
+
+    # ---- pacchetto RPM ----
+
+    def _install_rpm(self, path):
+        log.info("installazione di %s", path)
+        self.progress = QProgressDialog("Installazione dell'aggiornamento...", None, 0, 0, self.dock)
+        self.progress.setWindowTitle("Aggiornamento")
+        self.progress.setMinimumDuration(0)
+        self.progress.show()   # non modale: la richiesta della password e' di GNOME
+
+        def work():
+            try:
+                r = subprocess.run(["pkexec", "/usr/bin/dnf", "install", "-y", path],
+                                   stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                code, out = r.returncode, (r.stdout + r.stderr).strip()
+            except OSError as e:
+                code, out = -1, str(e)
+            shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+            self.installed.emit(code, out)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_installed(self, code, out):
+        if self.progress is not None:
+            self.progress.close()
+            self.progress = None
+        if code == 126:
+            log.info("aggiornamento annullato alla richiesta della password")
+            return
+        if code != 0:
+            log.warning("installazione non riuscita (%d): %s", code, out)
+            box = QMessageBox(QMessageBox.Warning, "Aggiornamento", "Installazione non riuscita.",
+                              QMessageBox.Ok, self.dock)
+            box.setDetailedText(out)
+            box.exec()
+            return
+        log.info("aggiornamento installato, riavvio del dock")
+        self.dock.restart()

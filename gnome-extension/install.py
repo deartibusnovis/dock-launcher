@@ -7,6 +7,9 @@
 #   python3 gnome-extension/install.py            installa e attiva
 #   python3 gnome-extension/install.py --remove   disattiva e cancella
 #
+# Con il pacchetto RPM l'estensione e' gia' in /usr/share: qui si attiva soltanto,
+# togliendo l'eventuale copia dell'utente, che avrebbe la precedenza.
+#
 # Su Wayland GNOME carica un'estensione nuova o aggiornata solo al prossimo
 # accesso: dopo il comando bisogna uscire dalla sessione e rientrare.
 
@@ -42,16 +45,18 @@ def main(argv) -> int:
         print("uso: install.py [--remove]")
         return 1
     remove = bool(argv)
+    packaged = not os.path.isdir(os.path.join(HERE, UUID))
     try:
         if os.path.isdir(DEST):
             shutil.rmtree(DEST)
-        if not remove:
+        if not remove and not packaged:
             shutil.copytree(os.path.join(HERE, UUID), DEST)
         set_enabled(not remove)
     except (OSError, subprocess.CalledProcessError, ValueError, SyntaxError) as e:
         print("operazione non riuscita:", e)
         return 2
-    print("estensione rimossa" if remove else "estensione installata in " + DEST)
+    print("estensione disattivata" if remove and packaged else "estensione rimossa" if remove
+          else "estensione del pacchetto attivata" if packaged else "estensione installata in " + DEST)
     print("Esci dalla sessione e rientra per completare.")
     return 0
 

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Dock Launcher
+Comment=Barra con app, cartelle e plugin
+Exec=/usr/bin/dock-launcher
+Icon=dock-launcher
+Terminal=false
+Categories=Utility;
+StartupNotify=false

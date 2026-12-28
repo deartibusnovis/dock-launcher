@@ -753,6 +753,7 @@ class DockWindow(QWidget):
         # v0.17.2: controllo degli aggiornamenti (updater.py), primo giro dopo
         # UPDATE_FIRST_S secondi, poi un'occhiata ogni ora a "e' ora di controllare?"
         self.updater = updater.Updater(self)
+        self.restarting = False
         if self.tray is not None:
             self.tray.messageClicked.connect(lambda: self.updater.ask())
         self.upd_timer = QTimer(self)
@@ -1782,7 +1783,7 @@ class DockWindow(QWidget):
         menu.addAction("Apri dock.json", lambda: winapi.shell_open(self.cfg.path))
         menu.addSeparator()
         upd = getattr(self, "updater", None)
-        if upd is not None and WINDOWS:   # su Linux non c'e' ancora un pacchetto
+        if upd is not None and updater.SUPPORTED:
             if upd.available:
                 menu.addAction(f"Aggiorna a v{upd.available['version']}...", lambda: upd.ask())
             self._toggle(menu, "Controlla aggiornamenti", "update_check", True)
@@ -1996,8 +1997,13 @@ class DockWindow(QWidget):
             log.info("dock mostrato")
 
     def _update_tick(self):
-        if WINDOWS and self.updater.due():
+        if updater.SUPPORTED and self.updater.due():
             self.updater.check(manual=False)
+
+    def restart(self):
+        # v0.19.0: dopo un aggiornamento RPM; main() rilancia il programma nuovo
+        self.restarting = True
+        QApplication.quit()
 
     def show_about(self):
         here = os.path.dirname(os.path.abspath(__file__))
@@ -2389,7 +2395,14 @@ def main() -> int:
     win.show_all()
     # Riposiziona dopo il primo giro di eventi, quando le dimensioni sono definitive
     QTimer.singleShot(0, win.restore_position)
-    return app.exec()
+    if config.PACKAGED:
+        winapi.autostart_refresh(os.path.abspath(__file__))
+    code = app.exec()
+    if win.restarting:
+        server.close()
+        logging.shutdown()
+        os.execv(winapi.PACKAGE_CMD, [winapi.PACKAGE_CMD])
+    return code
 
 
 if __name__ == "__main__":

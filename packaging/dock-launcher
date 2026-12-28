@@ -1,0 +1,3 @@
+#!/bin/sh
+# Avvio del dock installato dal pacchetto RPM, con Python e PySide6 di Fedora
+exec /usr/bin/python3 -s /usr/share/dock-launcher/dock_window.py "$@"

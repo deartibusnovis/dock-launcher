@@ -22,7 +22,18 @@ I temi di icone non sono nel repository: `themes.py` spiega come installarli.
 
 ### Linux (in lavorazione)
 
-Provato su GNOME con Wayland; la barra usa XWayland. Su Fedora:
+Provato su Fedora 45 con GNOME su Wayland; la barra usa XWayland.
+
+Pacchetto RPM (usa Python e PySide6 di Fedora):
+
+```bash
+sudo dnf install ./dock-launcher-<versione>.noarch.rpm
+python3 /usr/share/dock-launcher/gnome-extension/install.py
+```
+
+Il secondo comando attiva l'estensione di GNOME Shell: poi bisogna uscire dalla sessione e rientrare. Il dock installato cosi' controlla gli aggiornamenti e li installa chiedendo la password. Il pacchetto si costruisce con `python3 build_rpm.py`.
+
+Dai sorgenti:
 
 ```bash
 sudo dnf install git xcb-util-cursor
