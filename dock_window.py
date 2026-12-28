@@ -1406,7 +1406,8 @@ class DockWindow(QWidget):
         self.pending_move = self.pending_merge = None
         try:
             if merge is not None:
-                self._merge_nodes(*merge)
+                # Il nome si chiede a trascinamento del tutto concluso
+                QTimer.singleShot(0, lambda: self._merge_nodes(*merge))
             elif move is not None:
                 self._move_node(*move)
         except config.ConfigError as e:
@@ -1431,17 +1432,20 @@ class DockWindow(QWidget):
 
     def _merge_nodes(self, node_id, target_id):
         # v0.16.0: icona su icona, cartella con entrambe al posto di quella di destinazione
+        # v0.18.4: prima il nome, poi la cartella: con Annulla non cambia niente
+        folder = config.Node(type="folder", name="Nuova cartella")
+        if not PropertiesDialog(folder, self, new=True).exec():
+            return
         target = self.cfg.find(target_id)
         if target is None or target not in self.cfg.items or self.cfg.find(node_id) is None:
             return
-        folder = config.Node(type="folder", name="Nuova cartella")
         self.cfg.add(folder, None, self.cfg.items.index(target))
         self.cfg.move(target_id, folder.id)
         self.cfg.move(node_id, folder.id)
         log.info("creata cartella con %s", ", ".join(n.name for n in folder.items))
         self.commit()
-        # Nome chiesto subito, a trascinamento del tutto concluso
-        QTimer.singleShot(0, lambda: self.edit_node(folder))
+        if isinstance(self.panel, FolderPanel):
+            self.panel._after_move()   # icona arrivata da un pannello rimasto aperto
 
     def launch(self, n, new: bool = False, admin: bool = False):
         if n.type == "app":
