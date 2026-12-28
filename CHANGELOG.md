@@ -15,7 +15,7 @@ MINOR per i passi con funzioni nuove, PATCH per le sole correzioni.
 - Non ancora disponibili su Linux: sfocatura (Acrylic, Sfocato e Mica), aggiornamenti automatici.
 - Windows: cambia solo un testo, "Segui il tema del sistema" al posto di "Segui il tema di Windows".
 
-## v0.18.4 (in lavorazione)
+## v0.18.4 (28-12-2026)
 
 - Le icone trascinate sulla barra tornavano al loro posto: di nuovo funzionanti il riordino, lo spostamento in una cartella del dock, l'uscita da una cartella e la cartella creata trascinando un'icona su un'altra. Il difetto c'era nei sorgenti pubblicati dalla 0.18.2 in poi.
 - Plugin e separatori trascinati sopra un'altra icona o una cartella si riordinano soltanto: stanno solo sulla barra.
