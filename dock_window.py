@@ -169,6 +169,7 @@ MIME_NODE = "application/x-dock-node"  # trascinamento interno: contiene l'id de
 APP_EXT = (".exe", ".lnk", ".bat", ".cmd", ".ps1", ".msc", ".url")
 
 SNAP = 20          # distanza di aggancio ai bordi e al centro durante lo spostamento
+SCREEN_SETTLE_MS = 500   # attesa dopo un cambio di schermi prima di ricalcolare la posizione
 RADIUS = 8         # raggio degli angoli della barra
 SEP_W = 9          # larghezza di un separatore
 LABEL_H = 30       # spazio riservato all'etichetta sopra l'icona ingrandita
@@ -764,8 +765,40 @@ class DockWindow(QWidget):
         self._poll_running()
         self.run_timer.start()
         self.ah_timer.start()
+        # v0.19.0: gli schermi possono sparire e tornare (sospensione, monitor spento),
+        # anche con un altro nome: vanno seguiti pure quelli collegati dopo l'avvio.
+        # Il ricalcolo si ripete a schermo assestato, perche' misure e scala arrivano
+        # in piu' passaggi.
+        self.screen_timer = QTimer(self)
+        self.screen_timer.setSingleShot(True)
+        self.screen_timer.setInterval(SCREEN_SETTLE_MS)
+        self.screen_timer.timeout.connect(self._screens_settled)
+        app = QGuiApplication.instance()
+        app.screenAdded.connect(self._watch_screen)
+        app.screenRemoved.connect(lambda _: self.screen_timer.start())
+        app.primaryScreenChanged.connect(lambda _: self.screen_timer.start())
         for screen in QGuiApplication.screens():
-            screen.availableGeometryChanged.connect(lambda _: self.restore_position())
+            self._watch_screen(screen, False)
+
+    # ---- schermi ----
+
+    def _watch_screen(self, screen, added: bool = True):
+        screen.availableGeometryChanged.connect(self._screen_changed)
+        if added:
+            self.screen_timer.start()
+
+    def _screen_changed(self, _=None):
+        self.restore_position()
+        self.screen_timer.start()
+
+    def _screens_settled(self):
+        if QGuiApplication.primaryScreen() is None:
+            return   # nessuno schermo collegato: ci pensa il prossimo screenAdded
+        self.restore_position()
+        scr = QGuiApplication.screenAt(self.center.toPoint()) or QGuiApplication.primaryScreen()
+        g = scr.availableGeometry()
+        log.info("schermi cambiati: dock su %s (%d, %d, %d, %d), centro (%d, %d)", scr.name(),
+                 g.x(), g.y(), g.width(), g.height(), self.center.x(), self.center.y())
 
     # ---- impostazioni ----
 
