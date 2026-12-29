@@ -83,7 +83,10 @@ class ClickCatcher(_Catcher):
             return
         if not self.isVisible() and QGuiApplication.mouseButtons() != Qt.NoButton:
             return   # il rilascio del clic che apre il menu deve arrivare al menu
-        area = QGuiApplication.primaryScreen().virtualGeometry()
+        # Un pixel in meno a destra: GNOME tratta come app a schermo intero una finestra
+        # di questo tipo grande esattamente quanto lo schermo, e nasconde barra
+        # superiore e Dash to Dock
+        area = QGuiApplication.primaryScreen().virtualGeometry().adjusted(0, 0, -1, 0)
         region = QRegion(area)
         bar = self.dock.input_rect
         if bar is not None:
