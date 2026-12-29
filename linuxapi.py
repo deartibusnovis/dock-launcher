@@ -130,6 +130,23 @@ def set_input_rects(w, rects) -> bool:
     return True
 
 
+def real_pos(w):
+    # Posizione della finestra secondo il server X, in pixel di X: GNOME puo' averla
+    # spostata (schermo spento e riacceso) senza che Qt se ne accorga
+    x = _xlib()
+    if not x:
+        return None
+    rx, ry, child = ctypes.c_int(), ctypes.c_int(), ctypes.c_ulong()
+    fn = x[0].XTranslateCoordinates
+    fn.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+                   ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_ulong)]
+    root = x[0].XDefaultRootWindow
+    root.argtypes, root.restype = [ctypes.c_void_p], ctypes.c_ulong
+    if not fn(x[2], int(w.winId()), root(x[2]), 0, 0, ctypes.byref(rx), ctypes.byref(ry), ctypes.byref(child)):
+        return None
+    return rx.value, ry.value
+
+
 def enable_blur(hwnd, tint=0, acrylic=True) -> bool:
     return False
 

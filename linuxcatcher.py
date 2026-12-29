@@ -115,6 +115,21 @@ class EdgeLog:
         self.shown_at = None
         self.count = 0
         self.lines = 0
+        app = QGuiApplication.instance()
+        app.screenAdded.connect(lambda s: self.screen("aggiunto", s))
+        app.screenRemoved.connect(lambda s: self.screen("tolto", s))
+        for s in app.screens():
+            self.watch(s)
+
+    def watch(self, s):
+        s.availableGeometryChanged.connect(lambda _: self.screen("cambiato", s))
+
+    def screen(self, what: str, s):
+        log.info("schermo %s %s: %s, disponibile %s", s.name(), what, s.geometry().getRect(),
+                 s.availableGeometry().getRect())
+        self.note("schermo-" + what)
+        if what == "aggiunto":
+            self.watch(s)
 
     def note(self, text: str, pos=None):
         self.events.append((time.monotonic(), text + (f"({pos.x()},{pos.y()})" if pos is not None else "")))
@@ -136,10 +151,11 @@ class EdgeLog:
         trail = " ".join(f"{t - now:+.2f}:{e}" for t, e in self.events)
         d = self.dock
         bar = d.input_rect.translated(d.pos()).getRect() if d.input_rect is not None else None
+        real = (d.pos().toTuple(), linuxapi.real_pos(d), linuxapi.real_pos(d.strip), d.devicePixelRatioF())
         linuxkeys.ask_pointer(lambda p, n=self.count: log.info(
-            "comparsa %d durata %.1f s, mouse=%s barra=%s bordo=%s schermo=%s, eventi: %s", n, lasted,
+            "comparsa %d durata %.1f s, mouse=%s barra=%s bordo=%s schermo=%s finestre=%s, eventi: %s", n, lasted,
             p.toTuple() if p is not None else "?", bar, d.strip.geometry().getRect(),
-            d.strip.screen().availableGeometry().getRect(), trail))
+            d.strip.screen().availableGeometry().getRect(), real, trail))
 
 
 class EdgeStrip(_Catcher):
