@@ -28,6 +28,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 from PySide6.QtCore import QProcess, Qt
 from PySide6.QtGui import QIcon
@@ -55,6 +56,46 @@ def prepare():
     _env_platform = os.environ.get("QT_QPA_PLATFORM")
     if not _env_platform or _env_platform.startswith("wayland"):
         os.environ["QT_QPA_PLATFORM"] = "xcb"
+    if os.environ["QT_QPA_PLATFORM"] == "xcb" and "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", ""):
+        _wait_scale()
+
+
+def _x_resources(x11) -> bytes:
+    # Connessione nuova ogni volta: Xlib legge le risorse solo all'apertura
+    dpy = x11.XOpenDisplay(None)
+    if not dpy:
+        return b""
+    try:
+        return x11.XResourceManagerString(dpy) or b""
+    finally:
+        x11.XCloseDisplay(dpy)
+
+
+def _wait_scale(timeout: float = 10.0):
+    # GNOME comunica la scala alle app X11 con Xft.dpi, poco dopo l'accesso. Qt la
+    # legge solo alla partenza: un dock avviato prima resterebbe a scala 1, cioe'
+    # a meta' grandezza, fino alla chiusura.
+    try:
+        x11 = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
+        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        x11.XResourceManagerString.argtypes = [ctypes.c_void_p]
+        x11.XResourceManagerString.restype = ctypes.c_char_p
+    except (OSError, AttributeError) as e:
+        log.warning("scala dello schermo non verificata: %s", e)
+        return
+    start = time.monotonic()
+    while True:
+        for line in _x_resources(x11).splitlines():
+            if line.startswith(b"Xft.dpi:"):
+                log.info("scala di GNOME: Xft.dpi %s dopo %.1f s",
+                         line.split(b":", 1)[1].strip().decode("ascii", "replace"), time.monotonic() - start)
+                return
+        if time.monotonic() - start >= timeout:
+            log.warning("scala di GNOME non comunicata entro %.0f s", timeout)
+            return
+        time.sleep(0.1)
 
 
 def after_app():

@@ -13,6 +13,8 @@ MINOR per i passi con funzioni nuove, PATCH per le sole correzioni.
 - Linux, GNOME: scorciatoie globali dei plugin (Ctrl+Shift+V per gli appunti) tramite la stessa estensione. Dopo l'aggiornamento va reinstallata con `python3 gnome-extension/install.py`, poi bisogna uscire dalla sessione e rientrare.
 - Linux: plugin Programmi installati (app di sistema, dell'utente e Flatpak, con versione e dimensione; la disinstallazione passa da Software) e Avvio automatico (voci dell'utente e di sistema, senza sudo).
 - Linux: con "Nascondi automaticamente" dock.log registra le comparse brevi della barra, con gli ultimi eventi del mouse.
+- GNOME: avviato all'accesso, il dock aspetta che GNOME comunichi la scala dello schermo; prima poteva partire a meta' grandezza e restarci.
+- Se lo schermo salvato ha cambiato nome, il dock tiene la sua posizione sullo schermo principale.
 - Fedora: pacchetto RPM (build_rpm.py) con voce nel menu delle app ed estensione di GNOME. Il dock installato dal pacchetto controlla le nuove versioni, verifica lo SHA256 dell'RPM, lo installa chiedendo la password e si riavvia.
 - Non ancora disponibile su Linux: sfocatura (Acrylic, Sfocato e Mica).
 - Windows: cambia solo un testo, "Segui il tema del sistema" al posto di "Segui il tema di Windows".

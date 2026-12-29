@@ -1013,25 +1013,27 @@ class DockWindow(QWidget):
         pos = self.st.get("pos")
         c = None
         if isinstance(pos, dict):
-            for scr in QGuiApplication.screens():
-                if scr.name() == pos.get("screen"):
-                    g = scr.availableGeometry()
-                    self.edge = pos.get("edge")
-                    if self.edge in ("top", "bottom"):
-                        y = self._edge_y(g, self.edge)
-                    else:
-                        self.edge = None
-                        y = g.y() + float(pos.get("fy", 0.95)) * g.height()
-                        # Posizioni salvate a filo del bordo ma senza aggancio (vecchio
-                        # difetto di _snap): le riaggancio
-                        # (tolleranza SNAP: la posizione puo' essere stata salvata con
-                        # un'altra dimensione delle icone)
-                        for e in ("top", "bottom"):
-                            if abs(y - self._edge_y(g, e)) < SNAP:
-                                self.edge = e
-                                y = self._edge_y(g, e)
-                    c = QPointF(g.x() + float(pos.get("fx", 0.5)) * g.width(), y)
-                    break
+            # v0.19.0: il nome di uno schermo puo' cambiare da un accesso all'altro
+            # (es. DP-6 e DP-8): se quello salvato non c'e', vale lo schermo principale
+            scr = next((s for s in QGuiApplication.screens() if s.name() == pos.get("screen")),
+                       QGuiApplication.primaryScreen())
+            if scr is not None:
+                g = scr.availableGeometry()
+                self.edge = pos.get("edge")
+                if self.edge in ("top", "bottom"):
+                    y = self._edge_y(g, self.edge)
+                else:
+                    self.edge = None
+                    y = g.y() + float(pos.get("fy", 0.95)) * g.height()
+                    # Posizioni salvate a filo del bordo ma senza aggancio (vecchio
+                    # difetto di _snap): le riaggancio
+                    # (tolleranza SNAP: la posizione puo' essere stata salvata con
+                    # un'altra dimensione delle icone)
+                    for e in ("top", "bottom"):
+                        if abs(y - self._edge_y(g, e)) < SNAP:
+                            self.edge = e
+                            y = self._edge_y(g, e)
+                c = QPointF(g.x() + float(pos.get("fx", 0.5)) * g.width(), y)
         self.center = self._clamp(c) if c is not None else self.default_center()
         self.place()
 
