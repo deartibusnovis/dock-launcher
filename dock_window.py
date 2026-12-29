@@ -672,6 +672,7 @@ class DockWindow(QWidget):
         if not WINDOWS:
             winapi.setup_window(self)
         self.input_rect = None    # v0.19.0, Linux: zona della finestra che riceve il mouse
+        self.input_scale = 0.0    # scala dello schermo con cui e' stata applicata
         self.catcher = None       # v0.19.0, Linux: finestra che raccoglie i clic fuori da menu e pannelli
         self.strip = None         # v0.19.0, Linux: striscia dell'autohide
         if not WINDOWS:
@@ -1165,8 +1166,12 @@ class DockWindow(QWidget):
 
     def _update_input(self, bar):
         r = self.rect() if self._catches_all() else bar.toAlignedRect()
-        if r != self.input_rect and winapi.set_input_rects(self, [r]):
+        # La zona si passa a X11 in pixel fisici: al cambio di scala va riapplicata anche
+        # se per Qt e' la stessa. All'accesso GNOME comunica prima scala 1, poi quella vera
+        k = self.devicePixelRatioF()
+        if (r != self.input_rect or k != self.input_scale) and winapi.set_input_rects(self, [r]):
             self.input_rect = r
+            self.input_scale = k
 
     def showEvent(self, ev):
         super().showEvent(ev)
@@ -1893,6 +1898,8 @@ class DockWindow(QWidget):
         if WINDOWS:
             self._edge_diag(on, now)
         else:
+            if self.devicePixelRatioF() != self.input_scale:
+                self.refresh()
             self.strip.sync(on, self.hide_k > 0.5)
         if not on or self._busy() or self._near():
             self.ah_last = max(self.ah_last, now)

@@ -49,15 +49,18 @@ class _Catcher(QWidget):
         super().__init__(None, FLAGS)
         self.dock = dock
         self.region = None
+        self.scale = 0.0   # scala dello schermo con cui e' stata applicata la zona
         self.redraws = 0
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
 
     def apply_region(self, region) -> bool:
-        if region != self.region:
+        k = self.devicePixelRatioF()
+        if region != self.region or k != self.scale:
             if not linuxapi.set_input_rects(self, list(region)):
                 return False
             self.region = region
+            self.scale = k
             self.redraws = REDRAWS
         if self.redraws:
             self.redraws -= 1
