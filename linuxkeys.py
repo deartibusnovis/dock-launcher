@@ -11,6 +11,7 @@
 #   grab(id, tasti, testo)   tasti nella forma di GNOME, "<Control><Shift>v"
 #   ungrab(id)
 #   handler                  funzione chiamata con l'id quando si premono i tasti
+#   ask_pointer(fn)          chiede dov'e' il mouse: fn(QPoint, o None se non si sa)
 #   pressed_pos()            dove era il mouse, solo mentre gira handler
 
 import logging
@@ -26,7 +27,13 @@ log = logging.getLogger("dock.hotkeys")
 handler = None
 _wanted = {}      # id -> (tasti, testo)
 _receiver = None
+_asked = set()
 _pos = None
+
+
+def _point(x: float, y: float) -> QPoint:
+    g = QGuiApplication.primaryScreen().virtualGeometry()
+    return QPoint(g.x() + int(x * g.width()), g.y() + int(y * g.height()))
 
 
 class _Receiver(QObject):
@@ -40,8 +47,7 @@ class _Receiver(QObject):
     @Slot(str, float, float)
     def pressed(self, keys, x, y):
         global _pos
-        g = QGuiApplication.primaryScreen().virtualGeometry()
-        _pos = QPoint(g.x() + int(x * g.width()), g.y() + int(y * g.height()))
+        _pos = _point(x, y)
         try:
             for hid in [i for i, (k, _) in _wanted.items() if k == keys]:
                 if handler is not None:
@@ -82,6 +88,17 @@ def ungrab(hid: int):
     keys, _ = _wanted.pop(hid, ("", ""))
     if keys and all(k != keys for k, _ in _wanted.values()):
         _call("Ungrab", keys)
+
+
+def ask_pointer(fn):
+    w = QDBusPendingCallWatcher(_call("Pointer"))
+    _asked.add(w)   # resta vivo fino alla risposta
+
+    def done(w):
+        a = w.reply().arguments() if w.reply().type() == QDBusMessage.MessageType.ReplyMessage else []
+        _asked.discard(w)
+        fn(_point(*a) if len(a) == 2 else None)
+    w.finished.connect(done)
 
 
 def pressed_pos():

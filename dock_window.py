@@ -1295,8 +1295,12 @@ class DockWindow(QWidget):
         return items[-1][1].right() + SPACING / 2
 
     def enterEvent(self, ev):
-        if self.strip is not None and self.strip.stale_enter(ev.globalPosition().toPoint()):
-            return
+        if self.strip is not None:
+            pos = ev.globalPosition().toPoint()
+            stale = self.strip.stale_enter(pos)
+            self.strip.log.note("ignorato-barra" if stale else "entra-barra", pos)
+            if stale:
+                return
         self.inside = True
         self.mouse_x = ev.position().x()
         self._animate_hover(1.0)
@@ -1907,6 +1911,8 @@ class DockWindow(QWidget):
             return
         if self.hide_anim.state() == QVariantAnimation.Running and self.hide_anim.endValue() == target:
             return
+        if self.strip is not None:
+            self.strip.log.slide(target > 0.5)
         self.hide_anim.stop()
         self.hide_anim.setStartValue(self.hide_k)
         self.hide_anim.setEndValue(target)

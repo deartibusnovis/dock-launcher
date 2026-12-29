@@ -11,6 +11,8 @@
 //                   contenere Ctrl, Alt o Super (o essere un tasto funzione), cosi'
 //                   non serve a leggere cio' che si scrive. False se e' gia' in uso.
 //   Ungrab(tasti)   la libera; succede da solo quando il programma si chiude.
+//   Pointer()       posizione del mouse (0..1 sull'insieme degli schermi), solo per
+//                   chi ha riservato dei tasti; serve al log dell'autohide.
 //   Pressed         segnale inviato solo a chi ha riservato i tasti, con la
 //                   posizione del mouse (0..1 sull'insieme degli schermi).
 
@@ -41,6 +43,10 @@ const IFACE = `
     <method name="Ungrab">
       <arg type="s" direction="in" name="keys"/>
       <arg type="b" direction="out" name="done"/>
+    </method>
+    <method name="Pointer">
+      <arg type="d" direction="out" name="x"/>
+      <arg type="d" direction="out" name="y"/>
     </method>
     <signal name="Pressed">
       <arg type="s" name="keys"/>
@@ -120,6 +126,15 @@ export default class DockLauncherExtension extends Extension {
             }
         }
         invocation.return_value(new GLib.Variant('(b)', [done]));
+    }
+
+    PointerAsync(_args, invocation) {
+        if (!this._watches.has(invocation.get_sender())) {
+            invocation.return_dbus_error(`${BUS_NAME}.Error`, 'nessuna scorciatoia riservata');
+            return;
+        }
+        const [x, y] = global.get_pointer();
+        invocation.return_value(new GLib.Variant('(dd)', [x / global.stage.width, y / global.stage.height]));
     }
 
     _grab(keys, sender) {
