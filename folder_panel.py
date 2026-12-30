@@ -104,6 +104,7 @@ TILE_W = 96
 LIVE_MAX = 400
 FILES_LABEL = "Apri in Esplora file" if WINDOWS else "Apri in File"
 MIME_NODE = "application/x-dock-node"  # come in dock_window.py: id del nodo trascinato
+HOVER_MOVE = 8         # px che il mouse deve fare, dopo un cambio di cartella, per aprirne un'altra
 FOCUS_BACK_MS = 150   # attesa del ritorno del focus dopo la chiusura del pannello
 SKIP = {"desktop.ini", "thumbs.db", "setup.ini", "tlbdata.xml", "namespace.fld"}
 
@@ -207,6 +208,14 @@ class FolderPanel(PopupPanel):
         self.preview_timer.timeout.connect(self._preview_hovered)
         self.hover_node = None
         self.tile_nodes = {}
+        # v0.19.0: "Apri al passaggio del mouse" vale anche per le sottocartelle
+        # e per il percorso in alto (per tornare indietro)
+        self.hover_acts = {}          # widget -> azione dopo la sosta del mouse
+        self.hover_widget = None
+        self.hover_from = QCursor.pos()
+        self.hover_timer = QTimer(self)
+        self.hover_timer.setSingleShot(True)
+        self.hover_timer.timeout.connect(self._hover_fire)
 
         self.header = QHBoxLayout()
         self.header.setSpacing(2)
@@ -229,6 +238,9 @@ class FolderPanel(PopupPanel):
     def render(self):
         col = self.text_color()
         self.tile_nodes = {}
+        self.hover_acts = {}
+        self._hover_stop()
+        self.hover_from = QCursor.pos()
         self.hover_node = None
         self.preview_timer.stop()
         self.hide_preview()
@@ -241,6 +253,7 @@ class FolderPanel(PopupPanel):
             back = self._flat_button("\u2039", lambda: self.go_up(), col, bold=True)
             back.setToolTip("Cartella superiore (Backspace)")
             self.header.addWidget(back)
+            self._hover_on(back, self.go_up)
         for i, f in enumerate(self.path):
             if i:
                 sep = QLabel("\u203a")
@@ -249,6 +262,8 @@ class FolderPanel(PopupPanel):
             last = i == len(self.path) - 1
             b = self._flat_button(f.name or "Cartella", lambda _=False, k=i: self.go_to(k), col, bold=last)
             self.header.addWidget(b)
+            if not last:
+                self._hover_on(b, lambda k=i: self.go_to(k))
         self.header.addStretch()
 
         # Griglia
@@ -314,6 +329,8 @@ class FolderPanel(PopupPanel):
         t.clicked.connect(lambda _=False, n=node: self.activate(n))
         self.tile_nodes[t] = node
         t.installEventFilter(self)
+        if node.is_folder or node.is_live:
+            self._hover_on(t, lambda n=node: self.activate(n))
         t.setContextMenuPolicy(Qt.CustomContextMenu)
         t.customContextMenuRequested.connect(lambda pos, n=node, w=t: self.item_menu(n, w.mapToGlobal(pos)))
         return t
@@ -361,6 +378,44 @@ class FolderPanel(PopupPanel):
             del self.path[index + 1:]
             self.render()
 
+    # ---- v0.19.0: sottocartelle al passaggio del mouse ----
+
+    def _hover_on(self, w, action):
+        self.hover_acts[w] = action
+        w.setMouseTracking(True)
+        w.installEventFilter(self)
+
+    def _hover_stop(self):
+        self.hover_timer.stop()
+        self.hover_widget = None
+
+    def _hover_event(self, w, ev):
+        t = ev.type()
+        if t in (ev.Type.Leave, ev.Type.MouseButtonPress):
+            if w is self.hover_widget:
+                self._hover_stop()
+            if t == ev.Type.MouseButtonPress:
+                self.hover_from = QCursor.pos()   # dopo un clic il mouse deve muoversi di nuovo
+        elif t in (ev.Type.Enter, ev.Type.MouseMove) and w is not self.hover_widget:
+            # Dopo un cambio di cartella le icone nuove nascono sotto il mouse fermo:
+            # senza un movimento vero si scenderebbe da soli di livello in livello
+            if not self.dock.st.get("hover_open", False) or QApplication.mouseButtons() != Qt.NoButton:
+                return
+            if (QCursor.pos() - self.hover_from).manhattanLength() < HOVER_MOVE:
+                return
+            self.hover_widget = w
+            self.hover_timer.start(max(50, int(self.dock.st.get("hover_open_delay", 400))))
+
+    def _hover_fire(self):
+        w = self.hover_widget
+        self.hover_widget = None
+        action = self.hover_acts.get(w)
+        # Niente con menu, dialoghi o trascinamenti in corso
+        if action is None or self.busy or not self.isVisible() or not w.underMouse() \
+                or QApplication.mouseButtons() != Qt.NoButton or QApplication.activePopupWidget() is not None:
+            return
+        action()
+
     # ---- v0.14.0: anteprima multimediale ----
 
     def _media_path(self, node):
@@ -370,6 +425,8 @@ class FolderPanel(PopupPanel):
         return path if preview.kind_of(path) else None
 
     def eventFilter(self, obj, ev):
+        if obj in self.hover_acts:
+            self._hover_event(obj, ev)
         node = self.tile_nodes.get(obj)
         if node is not None:
             t = ev.type()
@@ -409,6 +466,7 @@ class FolderPanel(PopupPanel):
             self.preview.dismiss()
 
     def closeEvent(self, ev):
+        self._hover_stop()
         self.preview_timer.stop()
         if self.preview is not None:
             self.preview.close()

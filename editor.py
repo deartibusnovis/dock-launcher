@@ -36,6 +36,8 @@ class PropertiesDialog(QDialog):
     def __init__(self, node: Node, parent=None, new: bool = False):
         super().__init__(parent)
         self.node = node
+        self.new = new
+        self.live_path = ""   # percorso per cui "Cartella dinamica" e' gia' stata proposta
         self.icon = node.icon
         self.icon_index = node.icon_index
         verb = "Nuovo elemento" if new else "Proprieta'"
@@ -159,6 +161,10 @@ class PropertiesDialog(QDialog):
     def _path_changed(self):
         # Nome proposto dal file, solo se l'utente non l'ha gia' scritto
         p = self.path.text().strip()
+        # v0.19.0: una cartella del disco appena aggiunta e' dinamica; la spunta si puo' togliere
+        if self.new and self.live is not None and p != self.live_path:
+            self.live_path = p
+            self.live.setChecked(os.path.isdir(os.path.expandvars(p)))
         if p and not self.name.text().strip():
             if not WINDOWS and self.node.type == "app":
                 self.name.setText(winapi.app_name(os.path.expandvars(p)))

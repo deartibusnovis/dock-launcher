@@ -2338,7 +2338,8 @@ class DockWindow(QWidget):
                 return config.Node(type="app", name=winapi.app_name(path), path=path)
             if os.path.isfile(path) and ext.lower() in APP_EXT:
                 return config.Node(type="app", name=stem, path=path)
-            return config.Node(type="file", name=base, path=path)
+            # v0.19.0: le cartelle del disco nascono dinamiche
+            return config.Node(type="file", name=base, path=path, live=os.path.isdir(path))
         return self._node_from_text(url.toString())
 
     def _node_from_text(self, text: str):
