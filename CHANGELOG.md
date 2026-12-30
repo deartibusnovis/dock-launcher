@@ -21,6 +21,7 @@ MINOR per i passi con funzioni nuove, PATCH per le sole correzioni.
 - Puntino delle app aperte anche dentro le cartelle, e sulla cartella che ne contiene almeno una. Il clic su un'app gia' aperta la porta in primo piano o la riduce a icona, come sulla barra; Maiusc+clic apre una nuova istanza.
 - "Apri al passaggio del mouse" vale anche dentro le cartelle: la sosta su una sottocartella la apre, quella sul percorso in alto torna indietro. Dopo ogni apertura il mouse deve muoversi prima di aprirne un'altra.
 - Una cartella del disco trascinata sul dock, o aggiunta dal menu, e' subito dinamica (mostra il contenuto nel pannello); la spunta nelle Proprieta' la riporta a semplice collegamento. Le icone gia' presenti non cambiano.
+- Linux: app, file e link aperti dal dock hanno un'unita' systemd propria e restano aperti quando il dock si chiude o si riavvia.
 - Fedora: pacchetto RPM (build_rpm.py) con voce nel menu delle app ed estensione di GNOME. Il dock installato dal pacchetto controlla le nuove versioni, verifica lo SHA256 dell'RPM, lo installa chiedendo la password e si riavvia.
 - Fedora: con un pacchetto di prova la finestra Informazioni mostra anche il numero della prova ("0.19.0 wip25"), scritto pure in dock.log all'avvio.
 - Non ancora disponibile su Linux: sfocatura (Acrylic, Sfocato e Mica).

@@ -20,6 +20,7 @@
 import configparser
 import ctypes
 import ctypes.util
+import functools
 import locale
 import logging
 import math
@@ -29,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 
 from PySide6.QtCore import QProcess, Qt
 from PySide6.QtGui import QIcon
@@ -349,8 +351,37 @@ def default_browser():
 
 # ---- apertura di app, file, URL ----
 
+SCOPE_ARGS = ("--user", "--scope", "--collect", "--quiet", "--slice=app.slice", "--expand-environment=no")
+
+
+@functools.lru_cache(maxsize=1)
+def _has_scopes() -> bool:
+    # Vero se il systemd dell'utente sa creare unita' (prova una volta sola)
+    if not shutil.which("systemd-run"):
+        return False
+    try:
+        r = subprocess.run(["systemd-run", *SCOPE_ARGS, "--", "true"], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError) as e:
+        log.warning("systemd-run non utilizzabile: %s", e)
+        return False
+    if r.returncode:
+        log.warning("systemd-run non utilizzabile: %s", r.stderr.strip())
+    return r.returncode == 0
+
+
+def _own_scope(cmd: list) -> list:
+    # Ogni app in un'unita' systemd propria: se restasse in quella del dock,
+    # systemd la chiuderebbe insieme al dock (riavvio, aggiornamento)
+    if not _has_scopes():
+        return cmd
+    unit = "app-dock\\x2dlauncher-" + uuid.uuid4().hex[:12]
+    return ["systemd-run", *SCOPE_ARGS, "--unit=" + unit, "--", *cmd]
+
+
 def _start(cmd: list, cwd: str = "") -> bool:
-    ok = QProcess.startDetached(cmd[0], cmd[1:], cwd or os.path.expanduser("~"))
+    run = _own_scope(cmd)
+    ok = QProcess.startDetached(run[0], run[1:], cwd or os.path.expanduser("~"))
     ok = bool(ok[0] if isinstance(ok, tuple) else ok)
     if ok:
         log.info("aperto %s", shlex.join(cmd))
