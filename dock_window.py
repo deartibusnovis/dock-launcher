@@ -1210,7 +1210,7 @@ class DockWindow(QWidget):
             inst = self.plugins.get(n.id)
             if inst is not None:
                 self._draw_badge(p, r, inst.badge())
-            if n.id in self.running and self.st.get("show_running", True):
+            if self.is_running(n) and self.st.get("show_running", True):
                 self._draw_running(p, r, bar, dark)
         if hovered is not None and self.h > 0.5:
             self._draw_label(p, hovered[0], hovered[1], dark)
@@ -1970,7 +1970,7 @@ class DockWindow(QWidget):
         if not self.st.get("show_running", True) and not self.st.get("activate_running", True):
             if self.running:
                 self.running = {}
-                self.update()
+                self._running_changed()
             return
         wins = tasks.running_windows(bool(self.st.get("running_all_desktops", True)))
         # Ripiego sul solo nome del file: stesse app installate in cartelle con versione
@@ -1978,7 +1978,8 @@ class DockWindow(QWidget):
         for exe, hw in wins.items():
             by_name.setdefault(os.path.basename(exe), []).extend(hw)
         found = {}
-        for n in self.cfg.items:
+        # v0.19.0: anche le app dentro le cartelle
+        for n, _, _ in self.cfg.walk():
             if n.type != "app":
                 continue
             if n.path not in self.exe_of:
@@ -1991,7 +1992,18 @@ class DockWindow(QWidget):
         changed = set(found) != set(self.running)
         self.running = found
         if changed:
-            self.update()
+            self._running_changed()
+
+    def _running_changed(self):
+        self.update()
+        if isinstance(self.panel, FolderPanel):
+            self.panel.sync_running()
+
+    def is_running(self, n) -> bool:
+        # App aperta, o cartella che ne contiene almeno una (anche in una sottocartella)
+        if n.is_folder:
+            return any(c.id in self.running for c, _, _ in self.cfg.walk(n.items))
+        return n.id in self.running
 
     def _tray_icon(self) -> QIcon:
         # Icona disegnata: barretta del dock con tre icone

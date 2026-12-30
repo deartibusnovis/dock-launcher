@@ -36,8 +36,8 @@
 
 import os
 
-from PySide6.QtCore import QMimeData, QPoint, QSize, Qt, QTimer
-from PySide6.QtGui import QCursor, QDrag, QIcon
+from PySide6.QtCore import QMimeData, QPoint, QPointF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QCursor, QDrag, QIcon, QPainter
 from PySide6.QtWidgets import QApplication
 from PySide6.QtWidgets import (
     QGridLayout, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy,
@@ -104,10 +104,35 @@ TILE_W = 96
 LIVE_MAX = 400
 FILES_LABEL = "Apri in Esplora file" if WINDOWS else "Apri in File"
 MIME_NODE = "application/x-dock-node"  # come in dock_window.py: id del nodo trascinato
+FOCUS_BACK_MS = 150   # attesa del ritorno del focus dopo la chiusura del pannello
 SKIP = {"desktop.ini", "thumbs.db", "setup.ini", "tlbdata.xml", "namespace.fld"}
 
 
-class DragTile(QToolButton):
+class Tile(QToolButton):
+    # Icona del pannello, con il puntino se l'app e' aperta (o, per una
+    # sottocartella, se contiene un'app aperta)
+    def __init__(self):
+        super().__init__()
+        self.dot = None   # colore del puntino, None = nessun puntino
+
+    def set_dot(self, color):
+        if color != self.dot:
+            self.dot = color
+            self.update()
+
+    def paintEvent(self, ev):
+        super().paintEvent(ev)
+        if self.dot is None:
+            return
+        d = max(4.0, self.iconSize().width() / 12)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(self.dot))
+        p.drawEllipse(QPointF(self.width() / 2, self.height() - d / 2 - 1), d / 2, d / 2)
+
+
+class DragTile(Tile):
     # Icona del pannello: clic per aprire, trascinamento oltre la soglia per spostarla
     def __init__(self, panel, node):
         super().__init__()
@@ -269,7 +294,7 @@ class FolderPanel(PopupPanel):
         return b
 
     def _tile(self, node, size, col) -> QToolButton:
-        t = QToolButton() if self.current.is_live else DragTile(self, node)
+        t = Tile() if self.current.is_live else DragTile(self, node)
         t.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
         t.setIcon(QIcon(self.dock.node_pixmap(node)))
         t.setIconSize(QSize(size, size))
@@ -285,12 +310,21 @@ class FolderPanel(PopupPanel):
         t.setStyleSheet(
             f"QToolButton {{ color: {col}; border: none; border-radius: 8px; padding: 6px 2px; }}"
             "QToolButton:hover { background: rgba(255,255,255,45); }")
+        t.set_dot(self._dot(node))
         t.clicked.connect(lambda _=False, n=node: self.activate(n))
         self.tile_nodes[t] = node
         t.installEventFilter(self)
         t.setContextMenuPolicy(Qt.CustomContextMenu)
         t.customContextMenuRequested.connect(lambda pos, n=node, w=t: self.item_menu(n, w.mapToGlobal(pos)))
         return t
+
+    def _dot(self, node):
+        shown = self.dock.st.get("show_running", True) and self.dock.is_running(node)
+        return self.text_color() if shown else None
+
+    def sync_running(self):
+        for t, n in self.tile_nodes.items():
+            t.set_dot(self._dot(n))
 
     def _elide(self, text: str) -> str:
         fm = self.fontMetrics()
@@ -309,7 +343,13 @@ class FolderPanel(PopupPanel):
         new = new or bool(mods & Qt.ShiftModifier)
         # v0.18.0: Ctrl+Maiusc+clic = come amministratore
         admin = admin or (bool(mods & Qt.ShiftModifier) and bool(mods & Qt.ControlModifier))
-        self.dock.launch(node, new=new, admin=admin)
+        dock = self.dock
+        if dock.running.get(node.id) and not new and not admin:
+            # v0.19.0: il pannello ha preso il focus; aspetto che torni alla finestra di
+            # prima, altrimenti l'app gia' davanti non si riduce a icona
+            QTimer.singleShot(FOCUS_BACK_MS, dock, lambda: dock.launch(node))
+            return
+        dock.launch(node, new=new, admin=admin)
 
     def go_up(self):
         if len(self.path) > 1:
