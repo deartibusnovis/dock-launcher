@@ -31,6 +31,7 @@
 #   python config.py check [percorso_json]
 
 import json
+import logging
 import os
 import time
 import shutil
@@ -41,6 +42,8 @@ from typing import Iterator, Optional
 
 TYPES = ("app", "file", "url", "folder", "separator", "plugin")
 SCHEMA_VERSION = 1
+
+log = logging.getLogger("dock.config")
 
 WINDOWS = sys.platform == "win32"
 
@@ -251,6 +254,7 @@ class DockConfig:
     items: list = field(default_factory=list)
     settings: dict = field(default_factory=dict)
     path: str = CONFIG_PATH
+    stamp: tuple = ()     # v0.19.0: stato del file all'ultima lettura o scrittura
 
     # ---- navigazione ----
 
@@ -346,15 +350,27 @@ class DockConfig:
             "items": [n.to_dict() for n in self.items],
         }
 
+    def changed_on_disk(self) -> bool:
+        # v0.19.0: vero se un altro programma ha riscritto dock.json dopo l'ultima
+        # lettura o scrittura fatta da qui
+        now = _stamp(self.path)
+        return bool(self.stamp and now and now != self.stamp)
+
     def save(self, path: Optional[str] = None) -> None:
         # Scrittura atomica: file temporaneo poi rename, cosi' un crash non tronca il JSON
         path = path or self.path
         os.makedirs(os.path.dirname(path), exist_ok=True)
+        if path == self.path and self.changed_on_disk():
+            # Modifica da fuori non ancora riletta: non va persa senza traccia
+            shutil.copy2(path, path + ".esterno.bak")
+            log.warning("dock.json cambiato da un altro programma: copia in %s.esterno.bak", path)
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(self.to_dict(), fh, indent=2, ensure_ascii=False)
             fh.write("\n")
         os.replace(tmp, path)
+        if path == self.path:
+            self.stamp = _stamp(path)
 
 
 # Impostazioni del dock (sezione "settings" di dock.json):
@@ -420,6 +436,14 @@ DEFAULT_SETTINGS = {
 }
 
 
+def _stamp(path: str) -> tuple:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return ()
+    return st.st_mtime_ns, st.st_size, st.st_ino
+
+
 def load(path: Optional[str] = None) -> DockConfig:
     path = path or CONFIG_PATH
     if not os.path.exists(path):
@@ -427,6 +451,7 @@ def load(path: Optional[str] = None) -> DockConfig:
             raise ConfigError(f"file non trovato: {path}")
         os.makedirs(APP_DIR, exist_ok=True)
         shutil.copyfile(EXAMPLE_PATH, path)
+    stamp = _stamp(path)
     try:
         with open(path, encoding="utf-8") as fh:
             raw = json.load(fh)
@@ -439,6 +464,7 @@ def load(path: Optional[str] = None) -> DockConfig:
         items=[Node.from_dict(d) for d in items],
         settings={**DEFAULT_SETTINGS, **raw.get("settings", {})},
         path=path,
+        stamp=stamp,
     )
     if not WINDOWS:
         # v0.19.0: materiali di Windows non disponibili, uso quelli dipinti dal dock

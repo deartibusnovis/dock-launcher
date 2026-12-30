@@ -174,6 +174,7 @@ RADIUS = 8         # raggio degli angoli della barra
 SEP_W = 9          # larghezza di un separatore
 LABEL_H = 30       # spazio riservato all'etichetta sopra l'icona ingrandita
 BOUNCE_S = 0.9     # durata del rimbalzo al lancio, secondi
+CONFIG_WATCH_MS = 1000  # ogni quanto controllare se dock.json e' cambiato da fuori
 HOVER_MS = 160     # durata dell'animazione di entrata/uscita del mouse
 HIDE_MS = 220      # durata dello scivolamento dell'autohide
 EDGE_ZONE = 3      # px dal bordo che fanno ricomparire il dock nascosto
@@ -763,6 +764,12 @@ class DockWindow(QWidget):
         self.upd_timer.timeout.connect(self._update_tick)
         QTimer.singleShot(updater.UPDATE_FIRST_S * 1000, self._update_tick)
         self.upd_timer.start()
+        # v0.19.0: dock.json modificato da fuori, riletto da solo
+        self.bad_stamp = ()
+        self.cfg_timer = QTimer(self)
+        self.cfg_timer.setInterval(CONFIG_WATCH_MS)
+        self.cfg_timer.timeout.connect(self._watch_config)
+        self.cfg_timer.start()
         self._poll_running()
         self.run_timer.start()
         self.ah_timer.start()
@@ -1518,6 +1525,12 @@ class DockWindow(QWidget):
         if ok:
             self.bounces[n.id] = time.monotonic()
             self.ticker.start()
+            # v0.19.0: prima rileggo un dock.json cambiato da fuori, o il
+            # salvataggio dei contatori cancellerebbe quelle modifiche
+            if self._reload_external():
+                n = self.cfg.find(n.id)
+                if n is None:
+                    return
             # v0.18.0: contatori per l'ordinamento "per uso"
             resorted = self.cfg.record_use(n)
             self._save_quiet(rebuild=resorted)
@@ -2148,6 +2161,39 @@ class DockWindow(QWidget):
         self.cfg.remove(node.id)
         log.info("rimosso %s", node.name or node.type)
         self.commit()
+
+    def _reload_external(self) -> bool:
+        # Rilegge dock.json se un altro programma l'ha cambiato (una volta per modifica)
+        if not self.cfg.changed_on_disk():
+            return False
+        try:
+            cfg = config.load(self.cfg.path)
+        except (config.ConfigError, OSError, ValueError) as e:
+            now = config._stamp(self.cfg.path)
+            if now != self.bad_stamp:
+                self.bad_stamp = now
+                log.warning("dock.json cambiato da un altro programma ma non valido, lo ignoro: %s", e)
+            return False
+        for nid, inst in self.plugins.items():
+            # I plugin con le stesse impostazioni restano in funzione: riavviarli
+            # svuoterebbe la cronologia della Clipboard non salvata su disco
+            new = cfg.find(nid)
+            if new is not None and new.plugin == inst.node.plugin:
+                merged = {**inst.DEFAULTS, **new.config}
+                if merged == inst.node.config:
+                    new.config = merged
+                    inst.node = new
+        self.cfg = cfg
+        self.apply_settings()
+        self.restore_position()
+        log.info("configurazione ricaricata: dock.json cambiato da un altro programma")
+        return True
+
+    def _watch_config(self):
+        # Mai sotto le mani dell'utente: pannelli, menu, dialoghi e trascinamenti
+        # usano i nodi della configurazione attuale
+        if self._open_panel_id() is None and self._hover_free():
+            self._reload_external()
 
     def reload(self):
         try:

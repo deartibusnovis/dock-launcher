@@ -21,6 +21,7 @@ MINOR per i passi con funzioni nuove, PATCH per le sole correzioni.
 - Puntino delle app aperte anche dentro le cartelle, e sulla cartella che ne contiene almeno una. Il clic su un'app gia' aperta la porta in primo piano o la riduce a icona, come sulla barra; Maiusc+clic apre una nuova istanza.
 - "Apri al passaggio del mouse" vale anche dentro le cartelle: la sosta su una sottocartella la apre, quella sul percorso in alto torna indietro. Dopo ogni apertura il mouse deve muoversi prima di aprirne un'altra.
 - Una cartella del disco trascinata sul dock, o aggiunta dal menu, e' subito dinamica (mostra il contenuto nel pannello); la spunta nelle Proprieta' la riporta a semplice collegamento. Le icone gia' presenti non cambiano.
+- Se dock.json cambia da fuori (editor, script) il dock lo rilegge da solo entro un secondo; prima, alla prima app aperta, sovrascriveva quelle modifiche.
 - Linux: app, file e link aperti dal dock hanno un'unita' systemd propria e restano aperti quando il dock si chiude o si riavvia.
 - Linux: per aggiungere un'applicazione al dock o all'avvio automatico si sceglie da un elenco dei programmi installati, Flatpak compresi, con icona e ricerca; "Altro file..." resta per i programmi fuori dall'elenco.
 - Linux: le app installate mentre il dock e' aperto hanno subito la loro icona; prima restava quella generica, anche dopo un riavvio.
