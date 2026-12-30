@@ -44,7 +44,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
 
 import config
 from sysapi import WINDOWS, winapi
-from version import __version__
+from version import __version__, display_version
 
 log = logging.getLogger("dock.update")
 
@@ -144,7 +144,7 @@ class Updater(QObject):
         if info is None:
             self.available = None
             if manual:
-                QMessageBox.information(self.dock, "Aggiornamenti", f"Il dock e' aggiornato (v{__version__}).")
+                QMessageBox.information(self.dock, "Aggiornamenti", f"Il dock e' aggiornato (v{display_version()}).")
             return
         self.available = info
         if not manual and self.dock.st.get("update_skip") == info["version"]:
@@ -164,7 +164,7 @@ class Updater(QObject):
         box = QMessageBox(self.dock)
         box.setWindowTitle("Aggiornamento disponibile")
         box.setIcon(QMessageBox.Information)
-        box.setText(f"Disponibile la versione {info['version']} (installata: {__version__}).")
+        box.setText(f"Disponibile la versione {info['version']} (installata: {display_version()}).")
         if info.get("notes"):
             box.setDetailedText(info["notes"])
         if INSTALLABLE and info.get("asset"):

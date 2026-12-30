@@ -153,7 +153,7 @@ import icons
 import themes
 import updater
 from sysapi import WINDOWS, tasks, winapi
-from version import __version__
+from version import display_version
 from editor import PropertiesDialog
 from folder_panel import FolderPanel, fill_sort_menu
 from icon_picker import IconPicker
@@ -2082,7 +2082,7 @@ class DockWindow(QWidget):
             "<h3>Dock</h3>"
             "<p>Launcher in stile macOS, Python + PySide6.</p>"
             "<p><b>Created, designed and built by Roberto Agria, with some outside help</b></p>"
-            + f"<p>Versione {__version__}" + (f" (commit {ver})" if ver else "") + "</p>"
+            + f"<p>Versione {display_version()}" + (f" (commit {ver})" if ver else "") + "</p>"
             + "<p><a href='https://github.com/deartibusnovis/dock-launcher'>github.com/deartibusnovis/dock-launcher</a></p>")
 
     def open_settings(self):
@@ -2433,6 +2433,7 @@ def main() -> int:
             sock.disconnectFromServer()
             log.info("dock gia' attivo: richiamato, questa copia si chiude")
             return 0
+    log.info("dock %s", display_version())
     win = DockWindow(cfg)
     # v0.17.4: estrazione in sottofondo dei temi del pacchetto cambiati
     pending = themes.pending_bundled()
