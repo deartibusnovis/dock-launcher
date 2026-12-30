@@ -30,28 +30,6 @@ from sysapi import winapi
 UNITS = {"bytes": 1 / 1024, "B": 1 / 1024, "kB": 1000 / 1024, "MB": 1000 ** 2 / 1024, "GB": 1000 ** 3 / 1024}
 
 
-def installed_programs() -> list:
-    out, seen = [], set()
-    for base in winapi.data_dirs():
-        root = os.path.join(base, "applications")
-        for folder, _, files in sorted(os.walk(root)):
-            for fn in sorted(files):
-                if not fn.endswith(".desktop"):
-                    continue
-                path = os.path.join(folder, fn)
-                # Identificativo secondo le regole freedesktop: sottocartelle unite con "-"
-                app_id = os.path.relpath(path, root).replace("/", "-")
-                if app_id in seen:
-                    continue
-                seen.add(app_id)
-                e = winapi.desktop_entry(path)
-                if (e.get("Type", "Application") != "Application" or winapi.is_true(e, "NoDisplay")
-                        or winapi.is_true(e, "Hidden") or not winapi.shown_here(e)):
-                    continue
-                out.append({"name": winapi.app_name(path), "path": path, "flatpak": e.get("X-Flatpak", "")})
-    return out
-
-
 def _run(cmd: list) -> str:
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=60,
@@ -199,7 +177,7 @@ class ProgramsPanel(ListPanel):
         self.details.ready.connect(self.show_details)
 
     def load(self) -> list:
-        programs = installed_programs()
+        programs = winapi.installed_programs()
         self.details.refresh(programs)
         return self.rows_for(programs)
 

@@ -300,12 +300,31 @@ def icon_names(path: str) -> list:
     return out
 
 
+ICONS_REREAD_S = 3     # intervallo minimo fra due riletture delle icone di sistema
+_icons_read = [float("-inf")]
+
+
+def _reread_icons() -> bool:
+    # Qt legge l'elenco delle icone una volta sola: quelle delle app installate a
+    # dock aperto mancherebbero. Reimpostare le cartelle lo fa rileggere
+    if time.monotonic() - _icons_read[0] < ICONS_REREAD_S:
+        return False
+    _icons_read[0] = time.monotonic()
+    paths = QIcon.themeSearchPaths()
+    new = [os.path.join(d, "icons") for d in data_dirs()]
+    QIcon.setThemeSearchPaths(paths + [p for p in new if p not in paths and os.path.isdir(p)])
+    return True
+
+
 def app_icon(path: str) -> QIcon:
-    # Icona di sistema di un .desktop
+    # Icona di sistema di un .desktop, vuota se non si trova
     name = desktop_entry(path).get("Icon", "")
     if os.path.isabs(name):
         return QIcon(name)
-    return QIcon.fromTheme(name) if name else QIcon()
+    icon = QIcon.fromTheme(name) if name else QIcon()
+    if name and icon.isNull() and _reread_icons():
+        icon = QIcon.fromTheme(name)
+    return icon
 
 
 def data_dirs() -> list:
@@ -331,6 +350,29 @@ def shown_here(entry: dict) -> bool:
         return False
     probe = entry.get("TryExec", "").strip()
     return not probe or shutil.which(probe) is not None
+
+
+def installed_programs() -> list:
+    # App installate da mostrare in un elenco: di sistema, dell'utente e Flatpak
+    out, seen = [], set()
+    for base in data_dirs():
+        root = os.path.join(base, "applications")
+        for folder, _, files in sorted(os.walk(root)):
+            for fn in sorted(files):
+                if not fn.endswith(".desktop"):
+                    continue
+                path = os.path.join(folder, fn)
+                # Identificativo secondo le regole freedesktop: sottocartelle unite con "-"
+                app_id = os.path.relpath(path, root).replace("/", "-")
+                if app_id in seen:
+                    continue
+                seen.add(app_id)
+                e = desktop_entry(path)
+                if (e.get("Type", "Application") != "Application" or is_true(e, "NoDisplay")
+                        or is_true(e, "Hidden") or not shown_here(e)):
+                    continue
+                out.append({"name": app_name(path), "path": path, "flatpak": e.get("X-Flatpak", "")})
+    return out
 
 
 def default_browser():

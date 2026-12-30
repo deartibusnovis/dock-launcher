@@ -124,14 +124,18 @@ class PropertiesDialog(QDialog):
         return os.path.dirname(cur) if cur else os.path.expanduser("~")
 
     def _browse_app(self):
-        start = self._start_dir()
-        if not WINDOWS and not self.path.text().strip():
-            start = winapi.APPS_DIR
+        if not WINDOWS:
+            # v0.19.0: elenco dei programmi installati, Flatpak compresi
+            from app_picker import pick_app
+            path = pick_app(self, "Scegli un programma", os.path.expandvars(self.path.text().strip()))
+            if path:
+                self.path.setText(path)
+                self._path_changed()
+            return
         # DontResolveSymlinks: un .lnk scelto resta .lnk invece di diventare il suo bersaglio
         path, _ = QFileDialog.getOpenFileName(
-            self, "Scegli un programma", start,
-            "Programmi e collegamenti (*.exe *.lnk *.bat *.cmd *.ps1 *.msc);;Tutti i file (*)" if WINDOWS
-            else "Applicazioni (*.desktop);;Tutti i file (*)",
+            self, "Scegli un programma", self._start_dir(),
+            "Programmi e collegamenti (*.exe *.lnk *.bat *.cmd *.ps1 *.msc);;Tutti i file (*)",
             options=QFileDialog.Option.DontResolveSymlinks,
         )
         if path:

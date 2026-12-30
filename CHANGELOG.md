@@ -22,6 +22,8 @@ MINOR per i passi con funzioni nuove, PATCH per le sole correzioni.
 - "Apri al passaggio del mouse" vale anche dentro le cartelle: la sosta su una sottocartella la apre, quella sul percorso in alto torna indietro. Dopo ogni apertura il mouse deve muoversi prima di aprirne un'altra.
 - Una cartella del disco trascinata sul dock, o aggiunta dal menu, e' subito dinamica (mostra il contenuto nel pannello); la spunta nelle Proprieta' la riporta a semplice collegamento. Le icone gia' presenti non cambiano.
 - Linux: app, file e link aperti dal dock hanno un'unita' systemd propria e restano aperti quando il dock si chiude o si riavvia.
+- Linux: per aggiungere un'applicazione al dock o all'avvio automatico si sceglie da un elenco dei programmi installati, Flatpak compresi, con icona e ricerca; "Altro file..." resta per i programmi fuori dall'elenco.
+- Linux: le app installate mentre il dock e' aperto hanno subito la loro icona; prima restava quella generica, anche dopo un riavvio.
 - Fedora: pacchetto RPM (build_rpm.py) con voce nel menu delle app ed estensione di GNOME. Il dock installato dal pacchetto controlla le nuove versioni, verifica lo SHA256 dell'RPM, lo installa chiedendo la password e si riavvia.
 - Fedora: con un pacchetto di prova la finestra Informazioni mostra anche il numero della prova ("0.19.0 wip25"), scritto pure in dock.log all'avvio.
 - Non ancora disponibile su Linux: sfocatura (Acrylic, Sfocato e Mica).

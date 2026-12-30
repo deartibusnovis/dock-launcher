@@ -76,12 +76,12 @@ def _prov() -> QFileIconProvider:
     return _provider
 
 
-def _cache_key(src: str, size: int) -> str:
+def _cache_key(src: str, size: int, extra: str = "") -> str:
     try:
         mtime = str(os.path.getmtime(src))
     except OSError:
         mtime = "0"
-    return hashlib.md5(f"{src.lower()}|{mtime}|{size}".encode()).hexdigest()
+    return hashlib.md5(f"{src.lower()}{extra}|{mtime}|{size}".encode()).hexdigest()
 
 
 def _best_pixmap(icon: QIcon, size: int) -> QPixmap:
@@ -236,8 +236,13 @@ def _from_file(src: str, size: int) -> QPixmap:
     is_url = src.lower().endswith(".url")
     is_desktop = not WINDOWS and src.lower().endswith(".desktop")
     # L'icona di un .desktop dipende dal tema di sistema, non solo dal file
-    extra = "|arrow-v2" if is_lnk else "|url-v1" if is_url else f"|desktop|{QIcon.themeName()}" if is_desktop else ""
-    key = _cache_key(src + extra, size)
+    extra = "|arrow-v2" if is_lnk else "|url-v1" if is_url else ""
+    if is_desktop:
+        # v0.19.0: con la data del file. Le chiavi di prima (senza "v2") non si usano
+        # piu': alcune contenevano l'icona generica di app appena installate
+        key = _cache_key(src, size, f"|desktop-v2|{QIcon.themeName()}")
+    else:
+        key = _cache_key(src + extra, size)
     if key in _memory:
         return _memory[key]
     cached = os.path.join(CACHE_DIR, key + ".png")
@@ -268,6 +273,9 @@ def _from_file(src: str, size: int) -> QPixmap:
             icon = _prov().icon(QFileInfo(src))
         if icon.isNull():
             icon = _prov().icon(QFileIconProvider.File)
+            if is_desktop:
+                # Generica: non va in cache, l'icona vera puo' arrivare piu' tardi
+                return _best_pixmap(icon, size)
         pm = _best_pixmap(icon, size)
     if not pm.isNull():
         _save_cache(pm, cached)

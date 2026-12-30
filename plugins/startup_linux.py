@@ -23,8 +23,9 @@ import re
 
 from PySide6.QtCore import QFile, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QFileDialog, QInputDialog, QMenu, QMessageBox
+from PySide6.QtWidgets import QInputDialog, QMenu, QMessageBox
 
+from app_picker import pick_app
 from list_panel import ListPanel
 from plugin_api import DockPlugin
 from sysapi import winapi
@@ -223,8 +224,7 @@ class StartupPanel(ListPanel):
     def add(self):
         self.hold()
         try:
-            path, _ = QFileDialog.getOpenFileName(self, "Programma da avviare all'accesso", winapi.APPS_DIR,
-                                                  "Applicazioni (*.desktop);;Tutti i file (*)")
+            path = pick_app(self, "Programma da avviare all'accesso")
             if not path:
                 return
             name = ""
